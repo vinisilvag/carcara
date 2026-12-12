@@ -1,6 +1,6 @@
 use super::super::{
     RuleArgs, RuleResult, assert_clause_len, assert_eq, assert_num_args, assert_num_premises,
-    get_premise_term,
+    assert_operation_len, get_premise_term,
 };
 use crate::{
     ast::{
@@ -190,7 +190,7 @@ pub fn concat_eq(
         t.clone(),
         Direction::from_rev(rev),
         polyeq_time,
-    )?;
+    );
     let ss_concat = concat(pool, ss);
     let ts_concat = concat(pool, ts);
     let expected = build_term!(
@@ -198,6 +198,7 @@ pub fn concat_eq(
         (= {ss_concat.clone()} {ts_concat.clone()})
     );
 
+    let expected = expand_string_constants(pool, &expected);
     let expanded = expand_string_constants(pool, &conclusion[0]);
 
     assert_eq(&expected, &expanded)
@@ -246,6 +247,7 @@ pub fn concat_unify(
         (= {s_concat.clone()} {t_concat.clone()})
     );
 
+    let expected = expand_string_constants(pool, &expected);
     let expanded = expand_string_constants(pool, &conclusion[0]);
 
     assert_eq(&expected, &expanded)
@@ -301,6 +303,7 @@ fn concat_csplit(
         pool,
         (= {t_len.clone()} {right_eq_concat.clone()})
     );
+    let expected = expand_string_constants(pool, &expected);
     let expanded = expand_string_constants(pool, &conclusion[0]);
 
     assert_eq(&expected, &expanded)
@@ -425,7 +428,13 @@ fn concat_lprop(
     assert_num_premises(premises, 2)?;
     assert_clause_len(conclusion, 1)?;
 
-    match_term_err!((= t_1 x) = &conclusion[0])?;
+    match_term_err!(
+        (and
+            (= t_len x)
+            (not (= r ""))
+            (> (strlen r) 0)
+        ) = &conclusion[0]
+    )?;
 
     let terms = get_premise_term(&premises[0])?;
     let length = get_premise_term(&premises[1])?;
@@ -443,18 +452,21 @@ fn concat_lprop(
     is_prefix_or_suffix(pool, s.clone(), s_len.clone(), direction, polyeq_time)?;
     let t_len = expand_string_constants(pool, t_len);
     let s_len = expand_string_constants(pool, s_len);
-    let c = match direction {
+    let (r, c) = match direction {
         Direction::Prefix => {
             let r = build_skolem_unify_split_prefix(pool, t_len.clone(), s_len.clone());
-            build_term!(pool, (strconcat {s_len.clone()} {r.clone()}))
+            let c = build_term!(pool, (strconcat {s_len.clone()} {r.clone()}));
+            (r, c)
         }
         Direction::Suffix => {
             let r = build_skolem_unify_split_suffix(pool, t_len.clone(), s_len.clone());
-            build_term!(pool, (strconcat {r.clone()} {s_len.clone()}))
+            let c = build_term!(pool, (strconcat {r.clone()} {s_len.clone()}));
+            (r, c)
         }
     };
 
-    let expanded = build_term!(pool, (= {t_len.clone()} {c.clone()}));
+    let empty = pool.add(Term::new_string(""));
+    let expanded = build_term!(pool, (and (= {t_len.clone()} {c.clone()}) (not (= {r.clone()} {empty.clone()})) (> (strlen {r.clone()}) 0)));
 
     let expanded = expand_string_constants(pool, &expanded);
     let expected = expand_string_constants(pool, &conclusion[0]);
@@ -579,40 +591,59 @@ pub fn string_decompose(
         ) = &conclusion[0]
     )?;
 
-    let split = if rev {
-        build_term!(pool, (- (strlen {t.clone()}) {n.clone()}))
-    } else {
-        n.clone()
-    };
-    let w_1 = build_skolem_prefix(pool, t.clone(), split.clone());
-    let w_2 = build_skolem_suffix_rem(pool, t.clone(), split);
-    let len_term = if rev { w_2.clone() } else { w_1.clone() };
-
-    let expanded = build_term!(
+    if rev {
+        let split = build_term!(pool, (- (strlen {t.clone()}) {n.clone()}));
+        let w_1 = build_skolem_prefix(pool, t.clone(), split.clone());
+        let w_2_eunoia = build_skolem_suffix(pool, t.clone(), n.clone());
+        let expanded_eunoia = build_term!(
             pool,
             (and
-                (= {t.clone()} (strconcat {w_1.clone()} {w_2.clone()}))
-                (= (strlen {len_term.clone()}) {n.clone()})
+                (= {t.clone()} (strconcat {w_1.clone()} {w_2_eunoia.clone()}))
+                (= (strlen {w_2_eunoia}) {n.clone()})
             )
-    );
-
-    assert_polyeq(&conclusion[0], &expanded, polyeq_time)
+        );
+        if assert_polyeq(&conclusion[0], &expanded_eunoia, polyeq_time).is_ok() {
+            return Ok(());
+        }
+        let w_2 = build_skolem_suffix_rem(pool, t.clone(), split);
+        let expanded = build_term!(
+            pool,
+            (and
+                (= {t.clone()} (strconcat {w_1} {w_2.clone()}))
+                (= (strlen {w_2}) {n.clone()})
+            )
+        );
+        assert_polyeq(&conclusion[0], &expanded, polyeq_time)
+    } else {
+        let w_1 = build_skolem_prefix(pool, t.clone(), n.clone());
+        let w_2 = build_skolem_suffix_rem(pool, t.clone(), n.clone());
+        let expanded = build_term!(
+            pool,
+            (and
+                (= {t.clone()} (strconcat {w_1.clone()} {w_2}))
+                (= (strlen {w_1}) {n.clone()})
+            )
+        );
+        assert_polyeq(&conclusion[0], &expanded, polyeq_time)
+    }
 }
 
 pub fn string_length_pos(RuleArgs { args, conclusion, polyeq_time, .. }: RuleArgs) -> RuleResult {
     assert_num_args(args, 1)?;
-    assert_clause_len(conclusion, 2)?;
+    assert_clause_len(conclusion, 1)?;
 
     let t = &args[0];
     // Note that the three occurrences of 't' are matched independently, since they
     // don't have to be identical to each other.
-    let (t_1, t_2) = match_term_err!(
-        (and
-            (= (strlen t_1) 0)
-            (= t_2 "")
+    let (t_1, t_2, t_3) = match_term_err!(
+        (or
+            (and
+                (= (strlen t_1) 0)
+                (= t_2 "")
+            )
+            (> (strlen t_3) 0)
         ) = &conclusion[0]
     )?;
-    let t_3 = match_term_err!((> (strlen t_3) 0) = &conclusion[1])?;
 
     assert_polyeq(t_1, t, polyeq_time)?;
     assert_polyeq(t_2, t, polyeq_time)?;
@@ -643,26 +674,20 @@ pub fn string_length_non_empty(
     Ok(())
 }
 
-pub fn re_inter(
-    RuleArgs {
-        premises, conclusion, polyeq_time, ..
-    }: RuleArgs,
-) -> RuleResult {
-    assert_num_premises(premises, 2)?;
+pub fn re_inter(RuleArgs { premises, conclusion, .. }: RuleArgs) -> RuleResult {
+    assert_num_premises(premises, 2..)?;
     assert_clause_len(conclusion, 1)?;
 
-    let (x_conc, s_conc, t_conc) = match_term_err!((strinre x (reinter s t)) = &conclusion[0])?;
+    let (x_conc, rs) = match_term_err!((strinre x (reinter ...)) = &conclusion[0])?;
 
-    let t_1 = get_premise_term(&premises[0])?;
-    let t_2 = get_premise_term(&premises[1])?;
-    let (x_1, s) = match_term_err!((strinre x s) = t_1)?;
-    let (x_2, t) = match_term_err!((strinre x t) = t_2)?;
+    assert_operation_len(Operator::ReIntersection, rs, premises.len())?;
 
-    assert_polyeq(x_conc, x_1, polyeq_time)?;
-    assert_polyeq(x_conc, x_2, polyeq_time)?;
-
-    assert_eq(s_conc, s)?;
-    assert_eq(t_conc, t)?;
+    for (premise, r) in std::iter::zip(premises, rs) {
+        let premise = get_premise_term(premise)?;
+        let (x_premise, r_premise) = match_term_err!((strinre x_premise r_premise) = premise)?;
+        assert_eq(x_premise, x_conc)?;
+        assert_eq(r_premise, r)?;
+    }
 
     Ok(())
 }
@@ -878,84 +903,63 @@ pub fn re_unfold_neg(RuleArgs { premises, conclusion, pool, .. }: RuleArgs) -> R
     assert_eq(&conclusion[0], &expanded)
 }
 
-pub fn re_unfold_neg_concat_fixed_prefix(
+fn re_unfold_neg_concat_fixed(
     RuleArgs { premises, conclusion, pool, .. }: RuleArgs,
+    direction: Direction,
 ) -> RuleResult {
     assert_num_premises(premises, 1)?;
     assert_clause_len(conclusion, 1)?;
 
     match_term_err!(
         (or
-            (not (strinre pref r_1))
-            (not (strinre suff r_2))
+            (not (strinre t_1 r_1))
+            (not (strinre t_2 r_2))
         ) = &conclusion[0]
     )?;
 
     let term = get_premise_term(&premises[0])?;
     let (s, r) = match_term_err!((not (strinre s r)) = term)?;
 
-    let expanded = if let Term::Op(Operator::ReConcat, args) = r.as_ref() {
-        if let [r_1, r_2 @ ..] = &args[..] {
-            let n = Term::new_int(str_fixed_len_re(pool, r_1.clone())?);
-            let n = pool.add(n);
+    let Term::Op(Operator::ReConcat, args) = r.as_ref() else {
+        return Err(CheckerError::TermOfWrongForm("(re.++ ...)", r.clone()));
+    };
+
+    let (r_1, r_2, first_str, rest_str) = match direction {
+        Direction::Prefix => {
+            let [r_1, r_2 @ ..] = args.as_slice() else {
+                return Err(CheckerError::TermOfWrongForm("(re.++ ...)", r.clone()));
+            };
+            let n = pool.add(Term::new_int(str_fixed_len_re(r_1.clone())?));
             let pref = build_skolem_prefix(pool, s.clone(), n.clone());
-            let suff = build_skolem_suffix_rem(pool, s.clone(), n.clone());
-            Ok(build_term!(pool,
-                (or
-                    (not (strinre {pref.clone()} {r_1.clone()}))
-                    (not (strinre {suff.clone()} {singleton_elim(pool, r_2.to_vec())}))
-                )
-            ))
-        } else {
-            unreachable!()
+            let suff = build_skolem_suffix_rem(pool, s.clone(), n);
+            (r_1, r_2.to_vec(), pref, suff)
         }
-    } else {
-        Err(CheckerError::TermOfWrongForm("(re.++ ...)", r.clone()))
-    }?;
+        Direction::Suffix => {
+            let [r_2 @ .., r_1] = args.as_slice() else {
+                return Err(CheckerError::TermOfWrongForm("(re.++ ...)", r.clone()));
+            };
+            let n = pool.add(Term::new_int(str_fixed_len_re(r_1.clone())?));
+            let suff = build_skolem_suffix(pool, s.clone(), n.clone());
+            let size = build_term!(pool, (- (strlen {s.clone()}) {n}));
+            let pref = build_skolem_prefix(pool, s.clone(), size);
+            (r_1, r_2.to_vec(), suff, pref)
+        }
+    };
+
+    let expanded = build_term!(pool,
+        (or
+            (not (strinre {first_str} {r_1.clone()}))
+            (not (strinre {rest_str} {singleton_elim(pool, r_2)}))
+        )
+    );
 
     assert_eq(&conclusion[0], &expanded)
 }
 
-pub fn re_unfold_neg_concat_fixed_suffix(
-    RuleArgs { premises, conclusion, pool, .. }: RuleArgs,
-) -> RuleResult {
-    assert_num_premises(premises, 1)?;
-    assert_clause_len(conclusion, 1)?;
+pub fn re_unfold_neg_concat_fixed_prefix(args: RuleArgs) -> RuleResult {
+    re_unfold_neg_concat_fixed(args, Direction::Prefix)
+}
 
-    match_term_err!(
-        (or
-            (not (strinre suff r_1))
-            (not (strinre pref r_2))
-        ) = &conclusion[0]
-    )?;
-
-    let term = get_premise_term(&premises[0])?;
-    let (s, r) = match_term_err!((not (strinre s r)) = term)?;
-
-    let expanded = if let Term::Op(Operator::ReConcat, args) = r.as_ref() {
-        let mut args_rev = args.clone();
-        args_rev.reverse();
-
-        if let [r_1, r_2 @ ..] = &args_rev[..] {
-            let n = Term::new_int(str_fixed_len_re(pool, r_1.clone())?);
-            let n = pool.add(n);
-            let suff = build_skolem_suffix(pool, s.clone(), n.clone());
-            let size = build_term!(pool, (- (strlen {s.clone()}) {n.clone()}));
-            let pref = build_skolem_prefix(pool, s.clone(), size.clone());
-            let mut r_2_rev = r_2.to_vec();
-            r_2_rev.reverse();
-            Ok(build_term!(pool,
-                (or
-                    (not (strinre {suff.clone()} {r_1.clone()}))
-                    (not (strinre {pref.clone()} {singleton_elim(pool, r_2_rev.clone())}))
-                )
-            ))
-        } else {
-            unreachable!()
-        }
-    } else {
-        Err(CheckerError::TermOfWrongForm("(re.++ ...)", r.clone()))
-    }?;
-
-    assert_eq(&conclusion[0], &expanded)
+pub fn re_unfold_neg_concat_fixed_suffix(args: RuleArgs) -> RuleResult {
+    re_unfold_neg_concat_fixed(args, Direction::Suffix)
 }

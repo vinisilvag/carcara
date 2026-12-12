@@ -20,6 +20,20 @@ fn concat_eq() {
             r#"(assume h1 (= "0" (str.++ "" (str.from_int (str.len b)))))
                (step t1 (cl (= "" (str.from_int (str.len b)))) :rule concat_eq :premises (h1) :args (false))"#: false,
         }
+        "Premise with empty string" {
+            r#"(assume h1 (= a ""))
+               (step t1 (cl (= a "")) :rule concat_eq :premises (h1) :args (false))"#: true,
+            r#"(assume h1 (= a ""))
+               (step t1 (cl (= a "")) :rule concat_eq :premises (h1) :args (true))"#: true,
+            r#"(assume h1 (= "" a))
+               (step t1 (cl (= "" a)) :rule concat_eq :premises (h1) :args (false))"#: true,
+            r#"(assume h1 (= "" ""))
+               (step t1 (cl (= "" "")) :rule concat_eq :premises (h1) :args (false))"#: true,
+            r#"(assume h1 (= "" ""))
+               (step t1 (cl (= "" "")) :rule concat_eq :premises (h1) :args (true))"#: true,
+            r#"(assume h1 (= (str.++ a "") ""))
+               (step t1 (cl (= a "")) :rule concat_eq :premises (h1) :args (false))"#: true,
+        }
         "Terms with no common prefixes" {
             r#"(assume h1 (= "yxzw" (str.++ "xy" "z" a)))
                (step t1 (cl (= "yxzw" (str.++ "xy" "z" a))) :rule concat_eq :premises (h1) :args (false))"#: true,
@@ -495,61 +509,69 @@ fn concat_lprop_prefix() {
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "a" "b")) (str.len "a")))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
-               (step t1 (cl (= (str.++ "a" "b") (str.++ "a" r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: true,
+               (step t1 (cl (and (= (str.++ "a" "b") (str.++ "a" r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: true,
             r#"(assume h1 (= (str.++ d c b a) (str.++ "d" b (str.++ c "a"))))
                (assume h2 (> (str.len (str.++ d c b)) (str.len (str.++ "d" b))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ d c b)) (str.len (str.++ "d" b))) (str.substr (str.++ d c b) (str.len (str.++ "d" b)) (- (str.len (str.++ d c b)) (str.len (str.++ "d" b)))) (str.substr (str.++ "d" b) (str.len (str.++ d c b)) (- (str.len (str.++ "d" b)) (str.len (str.++ d c b))))))
-               (step t1 (cl (= (str.++ d c b) (str.++ "d" b r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: true,
+               (step t1 (cl (and (= (str.++ d c b) (str.++ "d" b r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: true,
         }
         "The term of the second premise is not a prefix of the first one" {
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "a" b)) (str.len "a")))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
-               (step t1 (cl (= (str.++ "a" "b") (str.++ "a" r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ "a" "b") (str.++ "a" r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "a" "b")) (str.len c)))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
-               (step t1 (cl (= (str.++ "a" "b") (str.++ "a" r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ "a" "b") (str.++ "a" r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
         }
         "Term are not a str.++ application" {
             r#"(assume h1 (= "" (str.++ "d" b (str.++ c "a"))))
                (assume h2 (> (str.len (str.++ d c b)) (str.len (str.++ "d" b))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ d c b)) (str.len (str.++ "d" b))) (str.substr (str.++ d c b) (str.len (str.++ "d" b)) (- (str.len (str.++ d c b)) (str.len (str.++ "d" b)))) (str.substr (str.++ "d" b) (str.len (str.++ d c b)) (- (str.len (str.++ "d" b)) (str.len (str.++ d c b))))))
-               (step t1 (cl (= (str.++ d c b) (str.++ "d" b r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ d c b) (str.++ "d" b r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d c b a) ""))
                (assume h2 (> (str.len (str.++ d c b)) (str.len (str.++ "d" b))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ d c b)) (str.len (str.++ "d" b))) (str.substr (str.++ d c b) (str.len (str.++ "d" b)) (- (str.len (str.++ d c b)) (str.len (str.++ "d" b)))) (str.substr (str.++ "d" b) (str.len (str.++ d c b)) (- (str.len (str.++ "d" b)) (str.len (str.++ d c b))))))
-               (step t1 (cl (= (str.++ d c b) (str.++ "d" b r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ d c b) (str.++ "d" b r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
         }
         "Premise term is not an equality" {
             r#"(assume h1 (not (= (str.++ "a" "b" b) (str.++ "a" c))))
                (assume h2 (> (str.len (str.++ "a" "b")) (str.len "a")))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
-               (step t1 (cl (= (str.++ "a" "b") (str.++ "a" r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ "a" "b") (str.++ "a" r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
         }
         "Premise term is not of the form (> (strlen t_1) (strlen s_1))" {
             r#"(assume h1 (= (str.++ d c b a) (str.++ "d" b (str.++ c "a"))))
                (assume h2 (< (str.len (str.++ d c b)) (str.len (str.++ "d" b))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ d c b)) (str.len (str.++ "d" b))) (str.substr (str.++ d c b) (str.len (str.++ "d" b)) (- (str.len (str.++ d c b)) (str.len (str.++ "d" b)))) (str.substr (str.++ "d" b) (str.len (str.++ d c b)) (- (str.len (str.++ "d" b)) (str.len (str.++ d c b))))))
-               (step t1 (cl (= (str.++ d c b) (str.++ "d" b r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ d c b) (str.++ "d" b r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d c b a) (str.++ "d" b (str.++ c "a"))))
                (assume h2 (> (str.to_code (str.++ d c b)) (str.to_code (str.++ "d" b))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ d c b)) (str.len (str.++ "d" b))) (str.substr (str.++ d c b) (str.len (str.++ "d" b)) (- (str.len (str.++ d c b)) (str.len (str.++ "d" b)))) (str.substr (str.++ "d" b) (str.len (str.++ d c b)) (- (str.len (str.++ "d" b)) (str.len (str.++ d c b))))))
-               (step t1 (cl (= (str.++ d c b) (str.++ "d" b r_skolem))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ d c b) (str.++ "d" b r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
         }
-        "Conclusion term is not of the form (= t_1 x)" {
+        r#"Conclusion term is not of the form (and (= t_1 x) (not (= r "")) (> (str.len r) 0))"# {
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "a" "b")) (str.len "a")))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
-               (step t1 (cl (and (= (str.++ "a" "b") (str.++ "a" r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (or (= (str.++ "a" "b") (str.++ "a" r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "a" "b")) (str.len "a")))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
-               (step t1 (cl (not (= (str.++ "a" "b") (str.++ "a" r_skolem)))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (not (= (str.++ "a" "b") (str.++ "a" r_skolem))) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "a" "b")) (str.len "a")))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
-               (step t1 (cl (= (str.++ "a" "b") (str.++ r_skolem "a"))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ "a" "b") (str.++ "a" r_skolem)) (= r_skolem "") (> (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+            r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
+               (assume h2 (> (str.len (str.++ "a" "b")) (str.len "a")))
+               (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
+               (step t1 (cl (and (= (str.++ "a" "b") (str.++ "a" r_skolem)) (not (= r_skolem "")) (< (str.len r_skolem) 0))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
+            r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
+               (assume h2 (> (str.len (str.++ "a" "b")) (str.len "a")))
+               (define-fun r_skolem () String (ite (>= (str.len (str.++ "a" "b")) (str.len "a")) (str.substr (str.++ "a" "b") (str.len "a") (- (str.len (str.++ "a" "b")) (str.len "a"))) (str.substr "a" (str.len (str.++ "a" "b")) (- (str.len "a") (str.len (str.++ "a" "b"))))))
+               (step t1 (cl (and (= (str.++ "a" "b") (str.++ "a" r_skolem)) (not (= r_skolem "")) (> (str.len r_skolem) 1))) :rule concat_lprop_prefix :premises (h1 h2))"#: false,
         }
     }
 }
@@ -567,61 +589,69 @@ fn concat_lprop_suffix() {
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "b" b)) (str.len c)))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
-               (step t1 (cl (= (str.++ "b" b) (str.++ r_skolem c))) :rule concat_lprop_suffix :premises (h1 h2))"#: true,
+               (step t1 (cl (and (= (str.++ "b" b) (str.++ r_skolem c)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: true,
             r#"(assume h1 (= (str.++ d c b a) (str.++ "d" b (str.++ c "a"))))
                (assume h2 (> (str.len (str.++ c (str.++ b a))) (str.len (str.++ c "a"))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ c b a)) (str.len (str.++ c "a"))) (str.substr (str.++ c b a) 0 (- (str.len (str.++ c b a)) (str.len (str.++ c "a")))) (str.substr (str.++ c "a") 0 (- (str.len (str.++ c "a")) (str.len (str.++ c b a))))))
-               (step t1 (cl (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a"))) :rule concat_lprop_suffix :premises (h1 h2))"#: true,
+               (step t1 (cl (and (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a")) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: true,
         }
         "The term of the second premise is not a suffix of the first one" {
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ b "b")) (str.len c)))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
-               (step t1 (cl (= (str.++ "b" b) (str.++ r_skolem c))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ "b" b) (str.++ r_skolem c)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "b" b)) (str.len "a")))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
-               (step t1 (cl (= (str.++ "b" b) (str.++ r_skolem c))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ "b" b) (str.++ r_skolem c)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
         }
         "Term are not a str.++ application" {
             r#"(assume h1 (= "" (str.++ "d" b (str.++ c "a"))))
                (assume h2 (> (str.len (str.++ c (str.++ b a))) (str.len (str.++ c "a"))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ c b a)) (str.len (str.++ c "a"))) (str.substr (str.++ c b a) 0 (- (str.len (str.++ c b a)) (str.len (str.++ c "a")))) (str.substr (str.++ c "a") 0 (- (str.len (str.++ c "a")) (str.len (str.++ c b a))))))
-               (step t1 (cl (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a"))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a")) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d c b a) ""))
                (assume h2 (> (str.len (str.++ c (str.++ b a))) (str.len (str.++ c "a"))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ c b a)) (str.len (str.++ c "a"))) (str.substr (str.++ c b a) 0 (- (str.len (str.++ c b a)) (str.len (str.++ c "a")))) (str.substr (str.++ c "a") 0 (- (str.len (str.++ c "a")) (str.len (str.++ c b a))))))
-               (step t1 (cl (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a"))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a")) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
         }
         "Premise term is not an equality" {
             r#"(assume h1 (not (= (str.++ "a" "b" b) (str.++ "a" c))))
                (assume h2 (> (str.len (str.++ "b" b)) (str.len c)))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
-               (step t1 (cl (= (str.++ "b" b) (str.++ r_skolem c))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ "b" b) (str.++ r_skolem c)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
         }
         "Premise term is not of the form (> (strlen t_2) (strlen s_2))" {
             r#"(assume h1 (= (str.++ d c b a) (str.++ "d" b (str.++ c "a"))))
                (assume h2 (< (str.len (str.++ c (str.++ b a))) (str.len (str.++ c "a"))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ c b a)) (str.len (str.++ c "a"))) (str.substr (str.++ c b a) 0 (- (str.len (str.++ c b a)) (str.len (str.++ c "a")))) (str.substr (str.++ c "a") 0 (- (str.len (str.++ c "a")) (str.len (str.++ c b a))))))
-               (step t1 (cl (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a"))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a")) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d c b a) (str.++ "d" b (str.++ c "a"))))
                (assume h2 (> (str.to_code (str.++ c (str.++ b a))) (str.to_code (str.++ c "a"))))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ c b a)) (str.len (str.++ c "a"))) (str.substr (str.++ c b a) 0 (- (str.len (str.++ c b a)) (str.len (str.++ c "a")))) (str.substr (str.++ c "a") 0 (- (str.len (str.++ c "a")) (str.len (str.++ c b a))))))
-               (step t1 (cl (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a"))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ c (str.++ b a)) (str.++ r_skolem c "a")) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
         }
-        "Conclusion term is not of the form (= t_2 x)" {
+        r#"Conclusion term is not of the form (and (= t_2 x) (not (= r "")) (> (str.len r) 0))"# {
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "b" b)) (str.len c)))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
-               (step t1 (cl (and (= (str.++ "b" b) (str.++ r_skolem c)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (or (= (str.++ "b" b) (str.++ r_skolem c)) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "b" b)) (str.len c)))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
-               (step t1 (cl (not (= (str.++ "b" b) (str.++ r_skolem c)))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (not (= (str.++ "b" b) (str.++ r_skolem c))) (not (= r_skolem "")) (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
                (assume h2 (> (str.len (str.++ "b" b)) (str.len c)))
                (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
-               (step t1 (cl (= (str.++ "b" b) (str.++ c r_skolem))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (and (= (str.++ "b" b) (str.++ r_skolem c)) (= r_skolem "") (> (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+            r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
+               (assume h2 (> (str.len (str.++ "b" b)) (str.len c)))
+               (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
+               (step t1 (cl (and (= (str.++ "b" b) (str.++ r_skolem c)) (not (= r_skolem "")) (< (str.len r_skolem) 0))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
+            r#"(assume h1 (= (str.++ "a" "b" b) (str.++ "a" c)))
+               (assume h2 (> (str.len (str.++ "b" b)) (str.len c)))
+               (define-fun r_skolem () String (ite (>= (str.len (str.++ "b" b)) (str.len c)) (str.substr (str.++ "b" b) 0 (- (str.len (str.++ "b" b)) (str.len c))) (str.substr c 0 (- (str.len c) (str.len (str.++ "b" b))))))
+               (step t1 (cl (and (= (str.++ "b" b) (str.++ r_skolem c)) (not (= r_skolem "")) (> (str.len r_skolem) 1))) :rule concat_lprop_suffix :premises (h1 h2))"#: false,
         }
     }
 }
@@ -642,7 +672,7 @@ fn concat_cprop_prefix() {
                (step t1 (cl (= a (str.++ (str.substr "aabc" 0 2) (str.substr a (str.len (str.substr "aabc" 0 2)) (- (str.len a) (str.len (str.substr "aabc" 0 2))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: true,
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: true,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: true,
         }
         "Term is not a str.++ application" {
             r#"(assume h1 (= a (str.++ "aabc" e)))
@@ -655,10 +685,10 @@ fn concat_cprop_prefix() {
         "Term is not a str.++ application with 3 arguments" {
             r#"(assume h1 (= (str.++ "dcba" e) "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a b "dcba" e) "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
         }
         "Term is not a String constant or a str.++ application" {
             r#"(assume h1 (= (str.++ a "bc" d) a))
@@ -671,21 +701,21 @@ fn concat_cprop_prefix() {
         "Premise term is not an equality" {
             r#"(assume h1 (not(= (str.++ d "dcba" e) "acda")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
         }
         "Premise term is not of the form (not (= (str.len t_1) 0))" {
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (= (str.len d) 0))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (not (> (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (not (= (str.to_code d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (not (> (str.len d) 1)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
         }
         "Term shared between the premises is not the same" {
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ "aabc" e)))
@@ -698,16 +728,16 @@ fn concat_cprop_prefix() {
         "Conclusion term is not of the form (= t_1 (str.++ t_3 r))" {
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= a (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= a (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (not (= d (str.++ (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3)))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (not (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4)))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= a (str.++ a (str.substr "acda" 0 3) (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= a (str.++ a (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ d "dcba" e) "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= a (str.substr d (str.len (str.substr "acda" 0 3)) (- (str.len d) (str.len (str.substr "acda" 0 3)))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= a (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4)))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
         }
         "Middle component of t and first component of s must be constants" {
             r#"(assume h1 (= (str.++ a b d) (str.++ "aabc" e)))
@@ -738,7 +768,7 @@ fn concat_cprop_suffix() {
         "Simple working examples" {
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: true,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: true,
             r#"(assume h1 (= (str.++ d "dcba" (str.++ a b)) "acda"))
                (assume h2 (not (= (str.len (str.++ a b)) 0)))
                (step t1 (cl (= (str.++ a b) (str.++ (str.substr (str.++ a b) 0 (- (str.len (str.++ a b)) (str.len (str.substr "acda" (- (str.len "acda") 3) 3)))) (str.substr "acda" (- (str.len "acda") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: true,
@@ -746,10 +776,10 @@ fn concat_cprop_suffix() {
         "Term is not a str.++ application" {
             r#"(assume h1 (= b (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= "abcd" (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
         }
         "Term is not a str.++ application with 3 arguments" {
             r#"(assume h1 (= (str.++ "dcba" (str.++ a b)) "acda"))
@@ -762,10 +792,10 @@ fn concat_cprop_suffix() {
         "Term is not a String constant or a str.++ application" {
             r#"(assume h1 (= (str.++ a "bc" d) b))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a "bc" d) ""))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
         }
         "Premise term is not an equality" {
             r#"(assume h1 (not (= (str.++ d "dcba" (str.++ a b)) "acda")))
@@ -775,16 +805,16 @@ fn concat_cprop_suffix() {
         "Premise term is not of the form (not (= (str.len t_2) 0))" {
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (= (str.len d) 0))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (not (> (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (not (= (str.to_code d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 1)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
         }
         "Term shared between the premises is not the same" {
             r#"(assume h1 (= (str.++ d "dcba" (str.++ a b)) "acda"))
@@ -797,29 +827,29 @@ fn concat_cprop_suffix() {
         "Conclusion term is not of the form (= t_2 (str.++ r t_3))" {
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= a (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= a (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (not (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3))))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (not (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4))))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ a (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ a (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.substr "aabc" (- (str.len "aabc") 3) 3))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.substr "aabc" (- (str.len "aabc") 4) 4))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
         }
         "Constant is the last component of s" {
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "xy" "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: true,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: true,
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e "aabc" "x")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
         }
         "Middle component of t and last component of s must be constants" {
             r#"(assume h1 (= (str.++ a b d) (str.++ e "aabc")))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 3) 3)))) (str.substr "aabc" (- (str.len "aabc") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
             r#"(assume h1 (= (str.++ a "bc" d) (str.++ e c)))
                (assume h2 (not (= (str.len d) 0)))
                (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr c (- (str.len c) 1) 1)))) (str.substr c (- (str.len c) 1) 1)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
@@ -869,6 +899,11 @@ fn string_decompose() {
                (define-fun w_1 () String (str.substr (str.++ "d" "c") 0 (- (str.len (str.++ "d" "c")) 1)))
                (define-fun w_2 () String (str.substr (str.++ "d" "c") (- (str.len (str.++ "d" "c")) 1) (- (str.len (str.++ "d" "c")) (- (str.len (str.++ "d" "c")) 1))))
                (step t1 (cl (and (= (str.++ "d" "c") (str.++ w_1 w_2)) (= (str.len w_2) 1))) :rule string_decompose :premises (h0 h1) :args (true))"#: true,
+            r#"(assume h0 (>= 2 0))
+               (assume h1 (>= (str.len "ab") 2))
+               (define-fun w_1 () String (str.substr "ab" 0 (- (str.len "ab") 2)))
+               (define-fun w_2 () String (str.substr "ab" (- (str.len "ab") 2) 2))
+               (step t1 (cl (and (= "ab" (str.++ w_1 w_2)) (= (str.len w_2) 2))) :rule string_decompose :premises (h0 h1) :args (true))"#: true,
         }
         "Reverse form must split at (- (str.len t) n)" {
             r#"(assume h0 (>= 1 0))
@@ -1009,30 +1044,29 @@ fn string_length_pos() {
             (declare-fun d () String)
         ",
         "Simple working examples" {
-            r#"(step t1 (cl (and (= (str.len "ab") 0) (= "ab" "")) (> (str.len "ab") 0)) :rule string_length_pos :args ("ab"))"#: true,
-            r#"(step t1 (cl (and (= (str.len (str.++ "a" (str.++ b "c"))) 0) (= (str.++ "a" (str.++ b "c")) "")) (> (str.len (str.++ "a" (str.++ b "c"))) 0)) :rule string_length_pos :args ((str.++ "a" (str.++ b "c"))))"#: true,
-            r#"(step t1 (cl (and (= (str.len a) 0) (= a "")) (> (str.len a) 0)) :rule string_length_pos :args (a))"#: true,
-            r#"(step t1 (cl (and (= (str.len (str.++ a "b")) 0) (= (str.++ a "b") "")) (> (str.len (str.++ a "b")) 0)) :rule string_length_pos :args ((str.++ a "b")))"#: true,
+            r#"(step t1 (cl (or (and (= (str.len "ab") 0) (= "ab" "")) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: true,
+            r#"(step t1 (cl (or (and (= (str.len (str.++ "a" (str.++ b "c"))) 0) (= (str.++ "a" (str.++ b "c")) "")) (> (str.len (str.++ "a" (str.++ b "c"))) 0))) :rule string_length_pos :args ((str.++ "a" (str.++ b "c"))))"#: true,
+            r#"(step t1 (cl (or (and (= (str.len a) 0) (= a "")) (> (str.len a) 0))) :rule string_length_pos :args (a))"#: true,
+            r#"(step t1 (cl (or (and (= (str.len (str.++ a "b")) 0) (= (str.++ a "b") "")) (> (str.len (str.++ a "b")) 0))) :rule string_length_pos :args ((str.++ a "b")))"#: true,
         }
         "Argument term \"t\" and the conclusion term \"t\" is not the same" {
-            r#"(step t1 (cl (and (= (str.len (str.++ a "b")) 0) (= (str.++ a "b") "")) (> (str.len (str.++ a "b")) 0)) :rule string_length_pos :args ((str.++ "a" b)))"#: false,
-            r#"(step t1 (cl (and (= (str.len (str.++ "a" b)) 0) (= (str.++ "a" b) "")) (> (str.len (str.++ "a" b)) 0)) :rule string_length_pos :args ((str.++ a "b")))"#: false,
-            r#"(step t1 (cl (and (= (str.len (str.++ "b" a)) 0) (= (str.++ a "b") "")) (> (str.len (str.++ a "b")) 0)) :rule string_length_pos :args ((str.++ a "b")))"#: false,
-            r#"(step t1 (cl (and (= (str.len (str.++ a "b")) 0) (= a "")) (> (str.len (str.++ a "b")) 0)) :rule string_length_pos :args ((str.++ a "b")))"#: false,
-            r#"(step t1 (cl (and (= (str.len (str.++ a "b")) 0) (= (str.++ a "b") "")) (> (str.len (str.++ b d)) 0)) :rule string_length_pos :args ((str.++ a "b")))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len (str.++ a "b")) 0) (= (str.++ a "b") "")) (> (str.len (str.++ a "b")) 0))) :rule string_length_pos :args ((str.++ "a" b)))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len (str.++ "a" b)) 0) (= (str.++ "a" b) "")) (> (str.len (str.++ "a" b)) 0))) :rule string_length_pos :args ((str.++ a "b")))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len (str.++ "b" a)) 0) (= (str.++ a "b") "")) (> (str.len (str.++ a "b")) 0))) :rule string_length_pos :args ((str.++ a "b")))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len (str.++ a "b")) 0) (= a "")) (> (str.len (str.++ a "b")) 0))) :rule string_length_pos :args ((str.++ a "b")))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len (str.++ a "b")) 0) (= (str.++ a "b") "")) (> (str.len (str.++ b d)) 0))) :rule string_length_pos :args ((str.++ a "b")))"#: false,
         }
-        "Conclusion is not of the form (cl (and (= (str.len t) 0) (= t \"\")) (> (str.len t) 0))" {
-            r#"(step t1 (cl (or (and (= (str.len "ab") 0) (= "ab" "")) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+        "Conclusion is not of the form (or (and (= (str.len t) 0) (= t \"\")) (> (str.len t) 0))" {
             r#"(step t1 (cl (and (and (= (str.len "ab") 0) (= "ab" "")) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (or (= (str.len "ab") 0) (= "ab" "")) (> (str.len "ab") 0)) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (and (not (= (str.len "ab") 0)) (= "ab" "")) (> (str.len "ab") 0)) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (and (= (str.to_code "ab") 0) (= "ab" "")) (> (str.len "ab") 0)) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (and (= (str.len "ab") 1) (= "ab" "")) (> (str.len "ab") 0)) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (and (= (str.len "ab") 0) (not (= "ab" ""))) (> (str.len "ab") 0)) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (and (= (str.len "ab") 0) (= "ab" "a")) (> (str.len "ab") 0)) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (and (= (str.len "ab") 0) (= "ab" "")) (< (str.len "ab") 0)) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (and (= (str.len "ab") 0) (= "ab" "")) (> (str.to_code "ab") 0)) :rule string_length_pos :args ("ab"))"#: false,
-            r#"(step t1 (cl (and (= (str.len "ab") 0) (= "ab" "")) (> (str.len "ab") 1)) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (or (= (str.len "ab") 0) (= "ab" "")) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (and (not (= (str.len "ab") 0)) (= "ab" "")) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (and (= (str.to_code "ab") 0) (= "ab" "")) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len "ab") 1) (= "ab" "")) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len "ab") 0) (not (= "ab" ""))) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len "ab") 0) (= "ab" "a")) (> (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len "ab") 0) (= "ab" "")) (< (str.len "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len "ab") 0) (= "ab" "")) (> (str.to_code "ab") 0))) :rule string_length_pos :args ("ab"))"#: false,
+            r#"(step t1 (cl (or (and (= (str.len "ab") 0) (= "ab" "")) (> (str.len "ab") 1))) :rule string_length_pos :args ("ab"))"#: false,
         }
     }
 }
@@ -1106,6 +1140,15 @@ fn re_inter() {
             r#"(assume h1 (str.in_re "xyz" c))
                (assume h2 (str.in_re "xyz" d))
                (step t1 (cl (str.in_re "xyz" (re.inter c d))) :rule re_inter :premises (h1 h2))"#: true,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re x b))
+               (assume h3 (str.in_re x c))
+               (step t1 (cl (str.in_re x (re.inter a b c))) :rule re_inter :premises (h1 h2 h3))"#: true,
+            r#"(assume h1 (str.in_re "xyz" a))
+               (assume h2 (str.in_re "xyz" b))
+               (assume h3 (str.in_re "xyz" c))
+               (assume h4 (str.in_re "xyz" d))
+               (step t1 (cl (str.in_re "xyz" (re.inter a b c d))) :rule re_inter :premises (h1 h2 h3 h4))"#: true,
         }
         "Premise terms are not str.in_re applications" {
             r#"(assume h1 (and (str.in_re x a) true))
@@ -1149,6 +1192,25 @@ fn re_inter() {
             r#"(assume h1 (str.in_re x a))
                (assume h2 (str.in_re x b))
                (step t1 (cl (str.in_re x (re.inter c b))) :rule re_inter :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re x b))
+               (assume h3 (str.in_re x c))
+               (step t1 (cl (str.in_re x (re.inter a c b))) :rule re_inter :premises (h1 h2 h3))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re x b))
+               (assume h3 (str.in_re y c))
+               (step t1 (cl (str.in_re x (re.inter a b c))) :rule re_inter :premises (h1 h2 h3))"#: false,
+        }
+        "Wrong number of premises or re.inter arguments" {
+            r#"(assume h1 (str.in_re x a))
+               (step t1 (cl (str.in_re x (re.inter a b))) :rule re_inter :premises (h1))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re x b))
+               (step t1 (cl (str.in_re x (re.inter a b c))) :rule re_inter :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re x b))
+               (assume h3 (str.in_re x c))
+               (step t1 (cl (str.in_re x (re.inter a b))) :rule re_inter :premises (h1 h2 h3))"#: false,
         }
     }
 }
@@ -1291,6 +1353,8 @@ fn re_unfold_neg_concat_fixed_prefix() {
                (step t1 (cl (or (not (str.in_re (str.substr x 0 2) (re.inter (str.to_re "xy") re.all))) (not (str.in_re (str.substr x 2 (- (str.len x) 2)) a)))) :rule re_unfold_neg_concat_fixed_prefix :premises (h1))"#: true,
             r#"(assume h1 (not (str.in_re x (re.++ (re.inter (str.to_re "xy") (str.to_re "zw") re.all) b))))
                (step t1 (cl (or (not (str.in_re (str.substr x 0 2) (re.inter (str.to_re "xy") (str.to_re "zw") re.all))) (not (str.in_re (str.substr x 2 (- (str.len x) 2)) b)))) :rule re_unfold_neg_concat_fixed_prefix :premises (h1))"#: true,
+            r#"(assume h1 (not (str.in_re x (re.++ (str.to_re "éa") b))))
+               (step t1 (cl (or (not (str.in_re (str.substr x 0 2) (str.to_re "éa"))) (not (str.in_re (str.substr x 2 (- (str.len x) 2)) b)))) :rule re_unfold_neg_concat_fixed_prefix :premises (h1))"#: true,
         }
         "Premise is not of the form (not (str.in_re t R))" {
             r#"(assume h1 (str.in_re x (re.++ (str.to_re "xyz") b)))
@@ -1378,6 +1442,8 @@ fn re_unfold_neg_concat_fixed_suffix() {
                (step t1 (cl (or (not (str.in_re (str.substr x (- (str.len x) 2) 2) (re.inter (str.to_re "xy") re.all))) (not (str.in_re (str.substr x 0 (- (str.len x) 2)) a)))) :rule re_unfold_neg_concat_fixed_suffix :premises (h1))"#: true,
             r#"(assume h1 (not (str.in_re x (re.++ b (re.inter (str.to_re "xy") (str.to_re "zw") re.all)))))
                (step t1 (cl (or (not (str.in_re (str.substr x (- (str.len x) 2) 2) (re.inter (str.to_re "xy") (str.to_re "zw") re.all))) (not (str.in_re (str.substr x 0 (- (str.len x) 2)) b)))) :rule re_unfold_neg_concat_fixed_suffix :premises (h1))"#: true,
+            r#"(assume h1 (not (str.in_re x (re.++ b (str.to_re "éa")))))
+               (step t1 (cl (or (not (str.in_re (str.substr x (- (str.len x) 2) 2) (str.to_re "éa"))) (not (str.in_re (str.substr x 0 (- (str.len x) 2)) b)))) :rule re_unfold_neg_concat_fixed_suffix :premises (h1))"#: true,
         }
         "Premise is not of the form (not (str.in_re t R))" {
             r#"(assume h1 (str.in_re x (re.++ a (str.to_re "xyz"))))

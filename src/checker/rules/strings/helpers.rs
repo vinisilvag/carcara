@@ -91,7 +91,7 @@ pub fn is_compatible(s: &[Rc<Term>], t: &[Rc<Term>]) -> bool {
 
 pub fn overlap(s: &[Rc<Term>], t: &[Rc<Term>]) -> usize {
     match s {
-        [] | [_] => 0,
+        [] => 0,
         [_, tail @ ..] => {
             if is_compatible(s, t) {
                 0
@@ -117,20 +117,23 @@ pub fn expand_string_constants(pool: &mut Pool, term: &Rc<Term>) -> Rc<Term> {
                 .chars()
                 .map(|c| pool.add(Term::Const(Constant::String(c.to_string()))))
                 .collect();
-            match args.len() {
-                0 => pool.add(Term::new_string("")),
-                1 => args[0].clone(),
-                _ => pool.add(Term::Op(Operator::StrConcat, args)),
-            }
+            concat(pool, args)
         }
         Term::Op(op, args) => match op {
             Operator::StrConcat => {
                 let mut new_args = Vec::new();
                 // (str.++ "a" (str.++ "b" "c")) => (str.++ "a" "b" "c")
                 for arg in args {
-                    new_args.extend(string_concat_flatten(pool, arg.clone()));
+                    let expanded_arg = expand_string_constants(pool, arg);
+                    match expanded_arg.as_ref() {
+                        Term::Const(Constant::String(s)) if s.is_empty() => {}
+                        Term::Op(Operator::StrConcat, inner_args) => {
+                            new_args.extend(inner_args.iter().cloned());
+                        }
+                        _ => new_args.push(expanded_arg),
+                    }
                 }
-                pool.add(Term::Op(*op, new_args))
+                concat(pool, new_args)
             }
             _ => {
                 let new_args = args
@@ -263,18 +266,12 @@ pub fn strip_prefix_or_suffix(
     t: Rc<Term>,
     direction: Direction,
     polyeq_time: &mut Duration,
-) -> Result<Suffixes, CheckerError> {
+) -> Suffixes {
     let mut s_flat = string_concat_flatten(pool, s.clone());
     let mut t_flat = string_concat_flatten(pool, t.clone());
     if direction == Direction::Suffix {
         s_flat.reverse();
         t_flat.reverse();
-    }
-    if s_flat.is_empty() {
-        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", s));
-    }
-    if t_flat.is_empty() {
-        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", t));
     }
     let mut prefix = 0;
     while (prefix < cmp::min(s_flat.len(), t_flat.len()))
@@ -288,7 +285,7 @@ pub fn strip_prefix_or_suffix(
         s_suffix.reverse();
         t_suffix.reverse();
     }
-    Ok((s_suffix, t_suffix))
+    (s_suffix, t_suffix)
 }
 
 /// A function to check if a String has a length equal to one.
@@ -298,7 +295,7 @@ pub fn strip_prefix_or_suffix(
 /// constant of size one.
 pub fn string_check_length_one(term: Rc<Term>) -> Result<(), CheckerError> {
     if let Term::Const(Constant::String(s)) = term.as_ref()
-        && s.len() == 1
+        && s.chars().count() == 1
     {
         return Ok(());
     }
@@ -352,9 +349,8 @@ pub fn singleton_elim(pool: &mut Pool, r_list: Vec<Rc<Term>>) -> Rc<Term> {
 /// It takes an `Rc<Term>` and recursively match over the regular expression operators whose length
 /// can be inferred. It throws an error if the term length cannot be evaluated, i.e., if the length
 /// of the term itself or one of its arguments cannot be inferred.
-pub fn str_fixed_len_re(pool: &mut Pool, r: Rc<Term>) -> Result<usize, CheckerError> {
+pub fn str_fixed_len_re(r: Rc<Term>) -> Result<usize, CheckerError> {
     fn has_same_length(
-        pool: &mut Pool,
         args: &[Rc<Term>],
         r: Rc<Term>,
         ignore: Operator,
@@ -363,7 +359,7 @@ pub fn str_fixed_len_re(pool: &mut Pool, r: Rc<Term>) -> Result<usize, CheckerEr
         let mut iter = args
             .iter()
             .filter(|a| !should_ignore(a))
-            .map(|a| str_fixed_len_re(pool, a.clone()));
+            .map(|a| str_fixed_len_re(a.clone()));
         let Some(first) = iter.next() else {
             return Err(CheckerError::LengthCannotBeEvaluated(r.clone()));
         };
@@ -379,23 +375,23 @@ pub fn str_fixed_len_re(pool: &mut Pool, r: Rc<Term>) -> Result<usize, CheckerEr
 
     match r.as_ref() {
         Term::Op(Operator::ReConcat, args) => {
-            let mut lengths = args.iter().map(|a| str_fixed_len_re(pool, a.clone()));
+            let mut lengths = args.iter().map(|a| str_fixed_len_re(a.clone()));
             lengths.try_fold(0, |acc, x| Ok(acc + x?))
         }
         Term::Op(Operator::ReAllChar, _) => Ok(1),
         Term::Op(Operator::ReRange, _) => Ok(1),
         Term::Op(Operator::StrToRe, args) => {
-            let s_1 = args.first().unwrap();
+            let [s_1] = args.as_slice() else {
+                return Err(CheckerError::LengthCannotBeEvaluated(r.clone()));
+            };
             match s_1.as_ref() {
-                Term::Const(Constant::String(s)) => Ok(s.len()),
+                Term::Const(Constant::String(s)) => Ok(s.chars().count()),
                 _ => Err(CheckerError::LengthCannotBeEvaluated(r.clone())),
             }
         }
-        Term::Op(Operator::ReUnion, args) => {
-            has_same_length(pool, args, r.clone(), Operator::ReNone)
-        }
+        Term::Op(Operator::ReUnion, args) => has_same_length(args, r.clone(), Operator::ReNone),
         Term::Op(Operator::ReIntersection, args) => {
-            has_same_length(pool, args, r.clone(), Operator::ReAll)
+            has_same_length(args, r.clone(), Operator::ReAll)
         }
         _ => Err(CheckerError::LengthCannotBeEvaluated(r.clone())),
     }
