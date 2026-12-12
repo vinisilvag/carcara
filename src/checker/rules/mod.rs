@@ -306,6 +306,7 @@ pub fn get_rule(rule_name: &str, elaborated: bool, prefer_rup: bool) -> Option<R
         "arrays_row_contra" => arrays::row_contra,
         "arrays_ext" => arrays::ext,
 
+        // CPC string rules
         "concat_eq" => strings::cpc::concat_eq,
         "concat_unify" => strings::cpc::concat_unify,
         "concat_csplit_prefix" => strings::cpc::concat_csplit_prefix,
@@ -316,6 +317,15 @@ pub fn get_rule(rule_name: &str, elaborated: bool, prefer_rup: bool) -> Option<R
         "concat_lprop_suffix" => strings::cpc::concat_lprop_suffix,
         "concat_cprop_prefix" => strings::cpc::concat_cprop_prefix,
         "concat_cprop_suffix" => strings::cpc::concat_cprop_suffix,
+        "string_decompose" => strings::cpc::string_decompose,
+        "string_length_pos" => strings::cpc::string_length_pos,
+        "string_length_non_empty" => strings::cpc::string_length_non_empty,
+        "re_inter" => strings::cpc::re_inter,
+        "re_kleene_star_unfold_pos" => strings::cpc::re_kleene_star_unfold_pos,
+        "re_concat_unfold_pos" => strings::cpc::re_concat_unfold_pos,
+        "re_unfold_neg" => strings::cpc::re_unfold_neg,
+        "re_unfold_neg_concat_fixed_prefix" => strings::cpc::re_unfold_neg_concat_fixed_prefix,
+        "re_unfold_neg_concat_fixed_suffix" => strings::cpc::re_unfold_neg_concat_fixed_suffix,
 
         // pseudo-boolean bitblasting
         "pbblast_bveq" => pb_blasting::pbblast_bveq,
@@ -342,16 +352,6 @@ pub fn get_rule(rule_name: &str, elaborated: bool, prefer_rup: bool) -> Option<R
         "cp_literal" => cutting_planes::cp_literal,
         "cp_normalize" => cutting_planes::cp_normalize,
 
-        "string_decompose" => strings::cpc::string_decompose,
-        "string_length_pos" => strings::cpc::string_length_pos,
-        "string_length_non_empty" => strings::cpc::string_length_non_empty,
-
-        "re_inter" => strings::cpc::re_inter,
-        "re_kleene_star_unfold_pos" => strings::cpc::re_kleene_star_unfold_pos,
-        "re_concat_unfold_pos" => strings::cpc::re_concat_unfold_pos,
-        "re_unfold_neg" => strings::cpc::re_unfold_neg,
-        "re_unfold_neg_concat_fixed_prefix" => strings::cpc::re_unfold_neg_concat_fixed_prefix,
-        "re_unfold_neg_concat_fixed_suffix" => strings::cpc::re_unfold_neg_concat_fixed_suffix,
         // Drup format rules
         "drup" => |x| crate::checker::rules::drup::drup(false, x),
         // Drat format rules

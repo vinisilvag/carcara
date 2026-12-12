@@ -7,6 +7,24 @@ use crate::{
     checker::{error::CheckerError, rules::assert_polyeq_expected},
 };
 
+/// Direction enum to simplify the implementation for all rules that were
+/// splitted into `_prefix` and `_suffix` versions
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum Direction {
+    Prefix,
+    Suffix,
+}
+
+impl Direction {
+    pub fn from_rev(rev: bool) -> Self {
+        if rev {
+            Direction::Suffix
+        } else {
+            Direction::Prefix
+        }
+    }
+}
+
 /// A function that takes an `Rc<Term>` and returns a vector corresponding to
 /// the flat form of that term.
 ///
@@ -189,9 +207,9 @@ pub fn concat(pool: &mut Pool, terms: Vec<Rc<Term>>) -> Rc<Term> {
 
 /// A function to check if a term is a prefix or suffix of another.
 ///
-/// It takes two `Rc<Term>` and a reverse parameter. If the reverse parameter is
-/// set to `false`, it checks if the second term is a prefix of the first one,
-/// and if it's set to `true`, it checks if it's a suffix.
+/// It takes two `Rc<Term>` and a [`Direction`]. If `direction` is
+/// [`Direction::Prefix`], it checks if the second term is a prefix of the first
+/// one, and if it's [`Direction::Suffix`], it checks if it's a suffix.
 ///
 /// The function throws an error if the prefix/suffix is larger than the main
 /// term. It returns the prefix/suffix in flat form if the check was successful.
@@ -199,17 +217,17 @@ pub fn is_prefix_or_suffix(
     pool: &mut Pool,
     term: Rc<Term>,
     pref: Rc<Term>,
-    rev: bool,
+    direction: Direction,
     polyeq_time: &mut Duration,
 ) -> Result<Vec<Rc<Term>>, CheckerError> {
     let mut t_flat = string_concat_flatten(pool, term.clone());
     let mut p_flat = string_concat_flatten(pool, pref.clone());
-    if rev {
+    if direction == Direction::Suffix {
         t_flat.reverse();
         p_flat.reverse();
     }
     if p_flat.len() > t_flat.len() {
-        if rev {
+        if direction == Direction::Suffix {
             return Err(CheckerError::ExpectedToBeSuffix(pref, term));
         } else {
             return Err(CheckerError::ExpectedToBePrefix(pref, term));
@@ -218,41 +236,19 @@ pub fn is_prefix_or_suffix(
     for (i, el) in p_flat.iter().enumerate() {
         assert_polyeq_expected(el, t_flat[i].clone(), polyeq_time)?;
     }
-    if rev {
+    if direction == Direction::Suffix {
         p_flat.reverse();
     }
     Ok(p_flat)
-}
-
-/// An application of `is_prefix_or_suffix` where the reverse parameter is set
-/// to `false` by default.
-pub fn is_prefix(
-    pool: &mut Pool,
-    term: Rc<Term>,
-    pref: Rc<Term>,
-    polyeq_time: &mut Duration,
-) -> Result<Vec<Rc<Term>>, CheckerError> {
-    is_prefix_or_suffix(pool, term, pref, false, polyeq_time)
-}
-
-/// An application of `is_prefix_or_suffix` where the reverse parameter is set
-/// to `true` by default.
-pub fn is_suffix(
-    pool: &mut Pool,
-    term: Rc<Term>,
-    pref: Rc<Term>,
-    polyeq_time: &mut Duration,
-) -> Result<Vec<Rc<Term>>, CheckerError> {
-    is_prefix_or_suffix(pool, term, pref, true, polyeq_time)
 }
 
 pub type Suffixes = (Vec<Rc<Term>>, Vec<Rc<Term>>);
 
 /// A function to remove the longest common prefix or suffix.
 ///
-/// It takes two `Rc<Term>` and a reverse parameter. If the parameter is set to
-/// `false`, it removes the longest common prefix, and if it's set to `true`,
-/// the longest common suffix.
+/// It takes two `Rc<Term>` and a [`Direction`]. If `direction` is
+/// [`Direction::Prefix`], it removes the longest common prefix, and if it's
+/// [`Direction::Suffix`], the longest common suffix.
 ///
 /// The function throws an error if the terms aren't `str.++` applications.
 /// It returns two vectors with the remaining terms after the removal in flat
@@ -265,12 +261,12 @@ pub fn strip_prefix_or_suffix(
     pool: &mut Pool,
     s: Rc<Term>,
     t: Rc<Term>,
-    rev: bool,
+    direction: Direction,
     polyeq_time: &mut Duration,
 ) -> Result<Suffixes, CheckerError> {
     let mut s_flat = string_concat_flatten(pool, s.clone());
     let mut t_flat = string_concat_flatten(pool, t.clone());
-    if rev {
+    if direction == Direction::Suffix {
         s_flat.reverse();
         t_flat.reverse();
     }
@@ -288,7 +284,7 @@ pub fn strip_prefix_or_suffix(
     }
     let mut s_suffix = s_flat.get(prefix..).unwrap_or_default().to_vec();
     let mut t_suffix = t_flat.get(prefix..).unwrap_or_default().to_vec();
-    if rev {
+    if direction == Direction::Suffix {
         s_suffix.reverse();
         t_suffix.reverse();
     }
@@ -337,10 +333,6 @@ pub fn build_skolem_unify_split_suffix(pool: &mut Pool, t: Rc<Term>, s: Rc<Term>
     let true_branch = build_skolem_prefix(pool, t.clone(), n_t).clone();
     let false_branch = build_skolem_prefix(pool, s.clone(), n_s).clone();
     build_term!(pool, (ite (>= (strlen {t.clone()}) (strlen {s.clone()})) {true_branch} {false_branch}))
-}
-
-pub fn build_str_suffix_len(pool: &mut Pool, s: Rc<Term>, n: Rc<Term>) -> Rc<Term> {
-    build_term!(pool, (strsubstr {s.clone()} (- (strlen {s.clone()}) {n.clone()}) {n.clone()}))
 }
 
 /// A function that takes a list of regular expressions and returns the term corresponding to the
