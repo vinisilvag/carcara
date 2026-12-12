@@ -496,10 +496,16 @@ fn concat_cprop(
     let (t, s) = match_term_err!((= t s) = terms)?;
     let t_len = match_term_err!((not (= (strlen t_len) 0)) = length)?;
 
-    let (t_arg1, w_1, t_arg3) = match_term_err!((strconcat t1 t2 t3) = t)?;
-    let t_component = match direction {
-        Direction::Prefix => t_arg1,
-        Direction::Suffix => t_arg3,
+    let t_args = match_term_err!((strconcat ...) = t)?;
+    let (t_component, w_1) = match (direction, t_args) {
+        (Direction::Prefix, [t_1, w_1, ..]) => (t_1, w_1),
+        (Direction::Suffix, [.., w_1, t_n]) => (t_n, w_1),
+        _ => {
+            return Err(CheckerError::TermOfWrongForm(
+                "(str.++ t1 t2 ...)",
+                t.clone(),
+            ));
+        }
     };
     assert_eq(t_component, t_len)?;
 

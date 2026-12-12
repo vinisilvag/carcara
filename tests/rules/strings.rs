@@ -682,13 +682,13 @@ fn concat_cprop_prefix() {
                (assume h2 (not (= (str.len a) 0)))
                (step t1 (cl (= a (str.++ (str.substr "aabc" 0 2) (str.substr a (str.len (str.substr "aabc" 0 2)) (- (str.len a) (str.len (str.substr "aabc" 0 2))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
         }
-        "Term is not a str.++ application with 3 arguments" {
-            r#"(assume h1 (= (str.++ "dcba" e) "acda"))
+        "str.++ with 2 or more than 3 arguments" {
+            r#"(assume h1 (= (str.++ d "dcba") "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
-            r#"(assume h1 (= (str.++ a b "dcba" e) "acda"))
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: true,
+            r#"(assume h1 (= (str.++ d "dcba" e b) "acda"))
                (assume h2 (not (= (str.len d) 0)))
-               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: false,
+               (step t1 (cl (= d (str.++ (str.substr "acda" 0 4) (str.substr d (str.len (str.substr "acda" 0 4)) (- (str.len d) (str.len (str.substr "acda" 0 4))))))) :rule concat_cprop_prefix :premises (h1 h2))"#: true,
         }
         "Term is not a String constant or a str.++ application" {
             r#"(assume h1 (= (str.++ a "bc" d) a))
@@ -781,13 +781,13 @@ fn concat_cprop_suffix() {
                (assume h2 (not (= (str.len d) 0)))
                (step t1 (cl (= d (str.++ (str.substr d 0 (- (str.len d) (str.len (str.substr "aabc" (- (str.len "aabc") 4) 4)))) (str.substr "aabc" (- (str.len "aabc") 4) 4)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
         }
-        "Term is not a str.++ application with 3 arguments" {
+        "str.++ with 2 or more than 3 arguments" {
             r#"(assume h1 (= (str.++ "dcba" (str.++ a b)) "acda"))
                (assume h2 (not (= (str.len (str.++ a b)) 0)))
-               (step t1 (cl (= (str.++ a b) (str.++ (str.substr (str.++ a b) 0 (- (str.len (str.++ a b)) (str.len (str.substr "acda" (- (str.len "acda") 3) 3)))) (str.substr "acda" (- (str.len "acda") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= (str.++ a b) (str.++ (str.substr (str.++ a b) 0 (- (str.len (str.++ a b)) (str.len (str.substr "acda" (- (str.len "acda") 3) 3)))) (str.substr "acda" (- (str.len "acda") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: true,
             r#"(assume h1 (= (str.++ "abc" d "dcba" (str.++ a b)) "acda"))
                (assume h2 (not (= (str.len (str.++ a b)) 0)))
-               (step t1 (cl (= (str.++ a b) (str.++ (str.substr (str.++ a b) 0 (- (str.len (str.++ a b)) (str.len (str.substr "acda" (- (str.len "acda") 3) 3)))) (str.substr "acda" (- (str.len "acda") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: false,
+               (step t1 (cl (= (str.++ a b) (str.++ (str.substr (str.++ a b) 0 (- (str.len (str.++ a b)) (str.len (str.substr "acda" (- (str.len "acda") 3) 3)))) (str.substr "acda" (- (str.len "acda") 3) 3)))) :rule concat_cprop_suffix :premises (h1 h2))"#: true,
         }
         "Term is not a String constant or a str.++ application" {
             r#"(assume h1 (= (str.++ a "bc" d) b))
