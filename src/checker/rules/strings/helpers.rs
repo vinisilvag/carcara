@@ -3,12 +3,15 @@ use std::{cmp, time::Duration};
 use carcara_macros::match_term;
 
 use crate::{
-    ast::{Constant, Operator, Rc, Term, build_term, polyeq, pool::Pool},
-    checker::{error::CheckerError, rules::assert_polyeq_expected},
+    ast::{BindingList, Constant, Operator, Rc, Term, build_term, polyeq, pool::Pool},
+    checker::{
+        error::CheckerError,
+        rules::{RuleResult, assert_eq, assert_polyeq_expected},
+    },
 };
 
-/// Direction enum to simplify the implementation for all rules that were
-/// splitted into `_prefix` and `_suffix` versions
+/// Direction enum to simplify the implementation for all rules that were split
+/// into `_prefix` and `_suffix` versions
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum Direction {
     Prefix,
@@ -38,7 +41,7 @@ impl Direction {
 /// So, applying `flatten` to them would lead to `[term]`. Furthermore,
 /// the empty String isn't mapped to any entry in the vector, so `flatten`
 /// applied to `""` leads to an empty vector.
-pub fn string_concat_flatten(pool: &mut Pool, term: Rc<Term>) -> Vec<Rc<Term>> {
+pub fn string_concat_flatten(pool: &mut Pool, term: &Rc<Term>) -> Vec<Rc<Term>> {
     let mut flattened = Vec::new();
     if let Term::Const(Constant::String(s)) = term.as_ref() {
         flattened.extend(
@@ -47,7 +50,7 @@ pub fn string_concat_flatten(pool: &mut Pool, term: Rc<Term>) -> Vec<Rc<Term>> {
         );
     } else if let Some(args) = match_term!((strconcat ...) = term) {
         for arg in args {
-            flattened.extend(string_concat_flatten(pool, arg.clone()));
+            flattened.extend(string_concat_flatten(pool, arg));
         }
     } else {
         flattened.push(term.clone());
@@ -55,11 +58,21 @@ pub fn string_concat_flatten(pool: &mut Pool, term: Rc<Term>) -> Vec<Rc<Term>> {
     flattened
 }
 
+/// Flattens a string term using [`string_concat_flatten`] and returns an error
+/// if the resulting flat form is empty.
+pub fn flatten_non_empty(pool: &mut Pool, term: &Rc<Term>) -> Result<Vec<Rc<Term>>, CheckerError> {
+    let flat = string_concat_flatten(pool, term);
+    if flat.is_empty() {
+        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", term.clone()));
+    }
+    Ok(flat)
+}
+
 /// A function that takes an `Rc<Term>` and returns a vector corresponding to
 /// the flat form of that term.
 ///
 /// It works almost the same as `string_concat_flatten`, but it does not split string constants.
-pub fn concat_extract(term: Rc<Term>) -> Vec<Rc<Term>> {
+pub fn concat_extract(term: &Rc<Term>) -> Vec<Rc<Term>> {
     let mut flattened = Vec::new();
     if let Term::Const(Constant::String(s)) = term.as_ref() {
         if !s.is_empty() {
@@ -67,7 +80,7 @@ pub fn concat_extract(term: Rc<Term>) -> Vec<Rc<Term>> {
         }
     } else if let Some(args) = match_term!((strconcat ...) = term) {
         for arg in args {
-            flattened.extend(concat_extract(arg.clone()));
+            flattened.extend(concat_extract(arg));
         }
     } else {
         flattened.push(term.clone());
@@ -150,9 +163,16 @@ pub fn expand_string_constants(pool: &mut Pool, term: &Rc<Term>) -> Rc<Term> {
                 .collect();
             pool.add(Term::App(func.clone(), new_args))
         }
-        Term::Let(binding, inner) => {
+        Term::Let(bindings, inner) => {
+            let new_bindings = BindingList(
+                bindings
+                    .0
+                    .iter()
+                    .map(|(var, val)| (var.clone(), expand_string_constants(pool, val)))
+                    .collect(),
+            );
             let new_inner = expand_string_constants(pool, inner);
-            pool.add(Term::Let(binding.clone(), new_inner))
+            pool.add(Term::Let(new_bindings, new_inner))
         }
         Term::Binder(q, bindings, inner) => {
             let new_inner = expand_string_constants(pool, inner);
@@ -191,6 +211,14 @@ pub fn expand_string_constants(pool: &mut Pool, term: &Rc<Term>) -> Rc<Term> {
     }
 }
 
+/// Expands string constants and flattens `str.++` applications in both `got`
+/// and `expected`, and asserts that the resulting terms are equal.
+pub fn assert_expanded_eq(pool: &mut Pool, got: &Rc<Term>, expected: &Rc<Term>) -> RuleResult {
+    let got = expand_string_constants(pool, got);
+    let expected = expand_string_constants(pool, expected);
+    assert_eq(&got, &expected)
+}
+
 /// A function to reconstruct a term given its flat form.
 ///
 /// It takes a vector of `Rc<Term>` and returns a new term based on the length
@@ -218,22 +246,22 @@ pub fn concat(pool: &mut Pool, terms: Vec<Rc<Term>>) -> Rc<Term> {
 /// term. It returns the prefix/suffix in flat form if the check was successful.
 pub fn is_prefix_or_suffix(
     pool: &mut Pool,
-    term: Rc<Term>,
-    pref: Rc<Term>,
+    term: &Rc<Term>,
+    pref: &Rc<Term>,
     direction: Direction,
     polyeq_time: &mut Duration,
 ) -> Result<Vec<Rc<Term>>, CheckerError> {
-    let mut t_flat = string_concat_flatten(pool, term.clone());
-    let mut p_flat = string_concat_flatten(pool, pref.clone());
+    let mut t_flat = string_concat_flatten(pool, term);
+    let mut p_flat = string_concat_flatten(pool, pref);
     if direction == Direction::Suffix {
         t_flat.reverse();
         p_flat.reverse();
     }
     if p_flat.len() > t_flat.len() {
         if direction == Direction::Suffix {
-            return Err(CheckerError::ExpectedToBeSuffix(pref, term));
+            return Err(CheckerError::ExpectedToBeSuffix(pref.clone(), term.clone()));
         } else {
-            return Err(CheckerError::ExpectedToBePrefix(pref, term));
+            return Err(CheckerError::ExpectedToBePrefix(pref.clone(), term.clone()));
         }
     }
     for (i, el) in p_flat.iter().enumerate() {
@@ -253,7 +281,6 @@ pub type Suffixes = (Vec<Rc<Term>>, Vec<Rc<Term>>);
 /// [`Direction::Prefix`], it removes the longest common prefix, and if it's
 /// [`Direction::Suffix`], the longest common suffix.
 ///
-/// The function throws an error if the terms aren't `str.++` applications.
 /// It returns two vectors with the remaining terms after the removal in flat
 /// form (e.g., the remaining suffixes after a prefix removal or vice versa).
 ///
@@ -262,13 +289,13 @@ pub type Suffixes = (Vec<Rc<Term>>, Vec<Rc<Term>>);
 /// them.
 pub fn strip_prefix_or_suffix(
     pool: &mut Pool,
-    s: Rc<Term>,
-    t: Rc<Term>,
+    s: &Rc<Term>,
+    t: &Rc<Term>,
     direction: Direction,
     polyeq_time: &mut Duration,
 ) -> Suffixes {
-    let mut s_flat = string_concat_flatten(pool, s.clone());
-    let mut t_flat = string_concat_flatten(pool, t.clone());
+    let mut s_flat = string_concat_flatten(pool, s);
+    let mut t_flat = string_concat_flatten(pool, t);
     if direction == Direction::Suffix {
         s_flat.reverse();
         t_flat.reverse();
@@ -293,43 +320,52 @@ pub fn strip_prefix_or_suffix(
 /// It takes an `Rc<Term>` and throws an error if the term isn't a String
 /// constant (we can't compute lengths properly in this case) or isn't a String
 /// constant of size one.
-pub fn string_check_length_one(term: Rc<Term>) -> Result<(), CheckerError> {
+pub fn string_check_length_one(term: &Rc<Term>) -> Result<(), CheckerError> {
     if let Term::Const(Constant::String(s)) = term.as_ref()
         && s.chars().count() == 1
     {
         return Ok(());
     }
-    Err(CheckerError::ExpectedStringConstantOfLengthOne(term))
+    Err(CheckerError::ExpectedStringConstantOfLengthOne(
+        term.clone(),
+    ))
 }
 
-pub fn build_skolem_prefix(pool: &mut Pool, u: Rc<Term>, n: Rc<Term>) -> Rc<Term> {
+pub fn build_skolem_prefix(pool: &mut Pool, u: &Rc<Term>, n: &Rc<Term>) -> Rc<Term> {
     build_term!(pool, (strsubstr {u.clone()} 0 {n.clone()}))
 }
 
-pub fn build_skolem_suffix_rem(pool: &mut Pool, u: Rc<Term>, n: Rc<Term>) -> Rc<Term> {
-    build_term!(pool, (strsubstr {u.clone()} {n.clone()} (- (strlen {u.clone()}) {n})))
+pub fn build_skolem_suffix_rem(pool: &mut Pool, u: &Rc<Term>, n: &Rc<Term>) -> Rc<Term> {
+    build_term!(pool, (strsubstr {u.clone()} {n.clone()} (- (strlen {u.clone()}) {n.clone()})))
 }
 
-pub fn build_skolem_suffix(pool: &mut Pool, u: Rc<Term>, n: Rc<Term>) -> Rc<Term> {
+pub fn build_skolem_suffix(pool: &mut Pool, u: &Rc<Term>, n: &Rc<Term>) -> Rc<Term> {
     build_term!(pool, (strsubstr {u.clone()} (- (strlen {u.clone()}) {n.clone()}) {n.clone()}))
 }
 
-pub fn build_skolem_unify_split_prefix(pool: &mut Pool, t: Rc<Term>, s: Rc<Term>) -> Rc<Term> {
+pub fn build_skolem_unify_split(
+    pool: &mut Pool,
+    t: &Rc<Term>,
+    s: &Rc<Term>,
+    direction: Direction,
+) -> Rc<Term> {
     let t_len = pool.add(Term::Op(Operator::StrLen, vec![t.clone()]));
     let s_len = pool.add(Term::Op(Operator::StrLen, vec![s.clone()]));
-    let true_branch = build_skolem_suffix_rem(pool, t.clone(), s_len).clone();
-    let false_branch = build_skolem_suffix_rem(pool, s.clone(), t_len).clone();
-    build_term!(pool, (ite (>= (strlen {t.clone()}) (strlen {s.clone()})) {true_branch} {false_branch}))
-}
-
-pub fn build_skolem_unify_split_suffix(pool: &mut Pool, t: Rc<Term>, s: Rc<Term>) -> Rc<Term> {
-    let t_len = pool.add(Term::Op(Operator::StrLen, vec![t.clone()]));
-    let s_len = pool.add(Term::Op(Operator::StrLen, vec![s.clone()]));
-    let n_t = build_term!(pool, (- {t_len.clone()} {s_len.clone()}));
-    let n_s = build_term!(pool, (- {s_len.clone()} {t_len.clone()}));
-    let true_branch = build_skolem_prefix(pool, t.clone(), n_t).clone();
-    let false_branch = build_skolem_prefix(pool, s.clone(), n_s).clone();
-    build_term!(pool, (ite (>= (strlen {t.clone()}) (strlen {s.clone()})) {true_branch} {false_branch}))
+    let (true_branch, false_branch) = match direction {
+        Direction::Prefix => (
+            build_skolem_suffix_rem(pool, t, &s_len),
+            build_skolem_suffix_rem(pool, s, &t_len),
+        ),
+        Direction::Suffix => {
+            let n_t = build_term!(pool, (- {t_len.clone()} {s_len.clone()}));
+            let n_s = build_term!(pool, (- {s_len.clone()} {t_len.clone()}));
+            (
+                build_skolem_prefix(pool, t, &n_t),
+                build_skolem_prefix(pool, s, &n_s),
+            )
+        }
+    };
+    build_term!(pool, (ite (>= {t_len} {s_len}) {true_branch} {false_branch}))
 }
 
 /// A function that takes a list of regular expressions and returns the term corresponding to the
@@ -349,17 +385,17 @@ pub fn singleton_elim(pool: &mut Pool, r_list: Vec<Rc<Term>>) -> Rc<Term> {
 /// It takes an `Rc<Term>` and recursively match over the regular expression operators whose length
 /// can be inferred. It throws an error if the term length cannot be evaluated, i.e., if the length
 /// of the term itself or one of its arguments cannot be inferred.
-pub fn str_fixed_len_re(r: Rc<Term>) -> Result<usize, CheckerError> {
+pub fn str_fixed_len_re(r: &Rc<Term>) -> Result<usize, CheckerError> {
     fn has_same_length(
         args: &[Rc<Term>],
-        r: Rc<Term>,
+        r: &Rc<Term>,
         ignore: Operator,
     ) -> Result<usize, CheckerError> {
         let should_ignore = |term: &Term| term.as_op().is_some_and(|(op, _)| op == ignore);
         let mut iter = args
             .iter()
             .filter(|a| !should_ignore(a))
-            .map(|a| str_fixed_len_re(a.clone()));
+            .map(str_fixed_len_re);
         let Some(first) = iter.next() else {
             return Err(CheckerError::LengthCannotBeEvaluated(r.clone()));
         };
@@ -375,7 +411,7 @@ pub fn str_fixed_len_re(r: Rc<Term>) -> Result<usize, CheckerError> {
 
     match r.as_ref() {
         Term::Op(Operator::ReConcat, args) => {
-            let mut lengths = args.iter().map(|a| str_fixed_len_re(a.clone()));
+            let mut lengths = args.iter().map(str_fixed_len_re);
             lengths.try_fold(0, |acc, x| Ok(acc + x?))
         }
         Term::Op(Operator::ReAllChar, _) => Ok(1),
@@ -389,10 +425,8 @@ pub fn str_fixed_len_re(r: Rc<Term>) -> Result<usize, CheckerError> {
                 _ => Err(CheckerError::LengthCannotBeEvaluated(r.clone())),
             }
         }
-        Term::Op(Operator::ReUnion, args) => has_same_length(args, r.clone(), Operator::ReNone),
-        Term::Op(Operator::ReIntersection, args) => {
-            has_same_length(args, r.clone(), Operator::ReAll)
-        }
+        Term::Op(Operator::ReUnion, args) => has_same_length(args, r, Operator::ReNone),
+        Term::Op(Operator::ReIntersection, args) => has_same_length(args, r, Operator::ReAll),
         _ => Err(CheckerError::LengthCannotBeEvaluated(r.clone())),
     }
 }

@@ -12,9 +12,9 @@ use crate::{
         rules::{
             assert_polyeq,
             strings::helpers::{
-                Direction, build_skolem_prefix, build_skolem_suffix, build_skolem_suffix_rem,
-                build_skolem_unify_split_prefix, build_skolem_unify_split_suffix, concat,
-                concat_extract, expand_string_constants, is_prefix_or_suffix, overlap,
+                Direction, assert_expanded_eq, build_skolem_prefix, build_skolem_suffix,
+                build_skolem_suffix_rem, build_skolem_unify_split, concat, concat_extract,
+                expand_string_constants, flatten_non_empty, is_prefix_or_suffix, overlap,
                 singleton_elim, str_fixed_len_re, string_check_length_one, string_concat_flatten,
                 strip_prefix_or_suffix,
             },
@@ -184,24 +184,15 @@ pub fn concat_eq(
     let rev = args[0].as_bool_err()?;
     let (s, t) = match_term_err!((= s t) = term)?;
 
-    let (ss, ts) = strip_prefix_or_suffix(
-        pool,
-        s.clone(),
-        t.clone(),
-        Direction::from_rev(rev),
-        polyeq_time,
-    );
+    let (ss, ts) = strip_prefix_or_suffix(pool, s, t, Direction::from_rev(rev), polyeq_time);
     let ss_concat = concat(pool, ss);
     let ts_concat = concat(pool, ts);
     let expected = build_term!(
         pool,
-        (= {ss_concat.clone()} {ts_concat.clone()})
+        (= {ss_concat} {ts_concat})
     );
 
-    let expected = expand_string_constants(pool, &expected);
-    let expanded = expand_string_constants(pool, &conclusion[0]);
-
-    assert_eq(&expected, &expanded)
+    assert_expanded_eq(pool, &conclusion[0], &expected)
 }
 
 pub fn concat_unify(
@@ -226,31 +217,16 @@ pub fn concat_unify(
     let (s, t) = match_term_err!((= s t) = term)?;
     let (s_1, t_1) = match_term_err!((= (strlen s_1) (strlen t_1)) = prefixes)?;
 
-    let s_1 = is_prefix_or_suffix(
-        pool,
-        s.clone(),
-        s_1.clone(),
-        Direction::from_rev(rev),
-        polyeq_time,
-    )?;
-    let t_1 = is_prefix_or_suffix(
-        pool,
-        t.clone(),
-        t_1.clone(),
-        Direction::from_rev(rev),
-        polyeq_time,
-    )?;
+    let s_1 = is_prefix_or_suffix(pool, s, s_1, Direction::from_rev(rev), polyeq_time)?;
+    let t_1 = is_prefix_or_suffix(pool, t, t_1, Direction::from_rev(rev), polyeq_time)?;
     let s_concat = concat(pool, s_1);
     let t_concat = concat(pool, t_1);
     let expected = build_term!(
         pool,
-        (= {s_concat.clone()} {t_concat.clone()})
+        (= {s_concat} {t_concat})
     );
 
-    let expected = expand_string_constants(pool, &expected);
-    let expanded = expand_string_constants(pool, &conclusion[0]);
-
-    assert_eq(&expected, &expanded)
+    assert_expanded_eq(pool, &conclusion[0], &expected)
 }
 
 fn concat_csplit(
@@ -273,40 +249,32 @@ fn concat_csplit(
     let (t, s) = match_term_err!((= t s) = terms)?;
     let t_len = match_term_err!((not (= (strlen t_len) 0)) = length)?;
 
-    let s_flat = string_concat_flatten(pool, s.clone());
-    if string_concat_flatten(pool, t.clone()).is_empty() {
-        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", t.clone()));
-    }
-    if s_flat.is_empty() {
-        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", s.clone()));
-    }
+    flatten_non_empty(pool, t)?;
+    let s_flat = flatten_non_empty(pool, s)?;
 
-    is_prefix_or_suffix(pool, t.clone(), t_len.clone(), direction, polyeq_time)?;
+    is_prefix_or_suffix(pool, t, t_len, direction, polyeq_time)?;
     let right_eq = match direction {
         Direction::Prefix => {
             let c = &s_flat[0];
-            string_check_length_one(c.clone())?;
+            string_check_length_one(c)?;
             let n = pool.add(Term::new_int(1));
-            vec![c.clone(), build_skolem_suffix_rem(pool, t_len.clone(), n)]
+            vec![c.clone(), build_skolem_suffix_rem(pool, t_len, &n)]
         }
         Direction::Suffix => {
             let c = s_flat.last().unwrap();
-            string_check_length_one(c.clone())?;
+            string_check_length_one(c)?;
             let n = build_term!(pool, (- (strlen {t_len.clone()}) 1));
-            vec![build_skolem_prefix(pool, t_len.clone(), n), c.clone()]
+            vec![build_skolem_prefix(pool, t_len, &n), c.clone()]
         }
     };
 
-    let t_len = expand_string_constants(pool, t_len);
     let right_eq_concat = concat(pool, right_eq);
     let expected = build_term!(
         pool,
-        (= {t_len.clone()} {right_eq_concat.clone()})
+        (= {t_len.clone()} {right_eq_concat})
     );
-    let expected = expand_string_constants(pool, &expected);
-    let expanded = expand_string_constants(pool, &conclusion[0]);
 
-    assert_eq(&expected, &expanded)
+    assert_expanded_eq(pool, &conclusion[0], &expected)
 }
 
 pub fn concat_csplit_prefix(args: RuleArgs) -> RuleResult {
@@ -343,68 +311,54 @@ fn concat_split(
     let (t, s) = match_term_err!((= t s) = terms)?;
     let (t_len, s_len) = match_term_err!((not (= (strlen t_len) (strlen s_len))) = length)?;
 
-    if string_concat_flatten(pool, t.clone()).is_empty() {
-        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", t.clone()));
-    }
-    if string_concat_flatten(pool, s.clone()).is_empty() {
-        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", s.clone()));
-    }
+    flatten_non_empty(pool, t)?;
+    flatten_non_empty(pool, s)?;
 
-    is_prefix_or_suffix(pool, t.clone(), t_len.clone(), direction, polyeq_time)?;
-    is_prefix_or_suffix(pool, s.clone(), s_len.clone(), direction, polyeq_time)?;
+    is_prefix_or_suffix(pool, t, t_len, direction, polyeq_time)?;
+    is_prefix_or_suffix(pool, s, s_len, direction, polyeq_time)?;
     let t_len = expand_string_constants(pool, t_len);
     let s_len = expand_string_constants(pool, s_len);
-    let (r, or) = match direction {
-        Direction::Prefix => {
-            let r = build_skolem_unify_split_prefix(pool, t_len.clone(), s_len.clone());
-            let or = build_term!(
-                pool,
-                (or
-                    (=
-                        {t_len.clone()}
-                        (strconcat {s_len.clone()} {r.clone()})
-                    )
-                    (=
-                        {s_len.clone()}
-                        (strconcat {t_len.clone()} {r.clone()})
-                    )
+    let r = build_skolem_unify_split(pool, &t_len, &s_len, direction);
+    let or = match direction {
+        Direction::Prefix => build_term!(
+            pool,
+            (or
+                (=
+                    {t_len.clone()}
+                    (strconcat {s_len.clone()} {r.clone()})
                 )
-            );
-            (r, or)
-        }
-        Direction::Suffix => {
-            let r = build_skolem_unify_split_suffix(pool, t_len.clone(), s_len.clone());
-            let or = build_term!(
-                pool,
-                (or
-                    (=
-                        {t_len.clone()}
-                        (strconcat {r.clone()} {s_len.clone()})
-                    )
-                    (=
-                        {s_len.clone()}
-                        (strconcat {r.clone()} {t_len.clone()})
-                    )
+                (=
+                    {s_len.clone()}
+                    (strconcat {t_len.clone()} {r.clone()})
                 )
-            );
-            (r, or)
-        }
+            )
+        ),
+        Direction::Suffix => build_term!(
+            pool,
+            (or
+                (=
+                    {t_len.clone()}
+                    (strconcat {r.clone()} {s_len.clone()})
+                )
+                (=
+                    {s_len.clone()}
+                    (strconcat {r.clone()} {t_len.clone()})
+                )
+            )
+        ),
     };
 
     let empty = pool.add(Term::new_string(""));
-    let expanded = build_term!(
+    let expected = build_term!(
         pool,
         (and
-            {or.clone()}
-            (not (= {r.clone()} {empty.clone()}))
-            (> (strlen {r.clone()}) 0)
+            {or}
+            (not (= {r.clone()} {empty}))
+            (> (strlen {r}) 0)
         )
     );
 
-    let expanded = expand_string_constants(pool, &expanded);
-    let expected = expand_string_constants(pool, &conclusion[0]);
-
-    assert_eq(&expected, &expanded)
+    assert_expanded_eq(pool, &conclusion[0], &expected)
 }
 
 pub fn concat_split_prefix(args: RuleArgs) -> RuleResult {
@@ -441,37 +395,30 @@ fn concat_lprop(
     let (t, s) = match_term_err!((= t s) = terms)?;
     let (t_len, s_len) = match_term_err!((> (strlen t_len) (strlen s_len)) = length)?;
 
-    if string_concat_flatten(pool, t.clone()).is_empty() {
-        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", t.clone()));
-    }
-    if string_concat_flatten(pool, s.clone()).is_empty() {
-        return Err(CheckerError::TermOfWrongForm("(str.++ ...)", s.clone()));
-    }
+    flatten_non_empty(pool, t)?;
+    flatten_non_empty(pool, s)?;
 
-    is_prefix_or_suffix(pool, t.clone(), t_len.clone(), direction, polyeq_time)?;
-    is_prefix_or_suffix(pool, s.clone(), s_len.clone(), direction, polyeq_time)?;
+    is_prefix_or_suffix(pool, t, t_len, direction, polyeq_time)?;
+    is_prefix_or_suffix(pool, s, s_len, direction, polyeq_time)?;
     let t_len = expand_string_constants(pool, t_len);
     let s_len = expand_string_constants(pool, s_len);
-    let (r, c) = match direction {
-        Direction::Prefix => {
-            let r = build_skolem_unify_split_prefix(pool, t_len.clone(), s_len.clone());
-            let c = build_term!(pool, (strconcat {s_len.clone()} {r.clone()}));
-            (r, c)
-        }
-        Direction::Suffix => {
-            let r = build_skolem_unify_split_suffix(pool, t_len.clone(), s_len.clone());
-            let c = build_term!(pool, (strconcat {r.clone()} {s_len.clone()}));
-            (r, c)
-        }
+    let r = build_skolem_unify_split(pool, &t_len, &s_len, direction);
+    let c = match direction {
+        Direction::Prefix => build_term!(pool, (strconcat {s_len} {r.clone()})),
+        Direction::Suffix => build_term!(pool, (strconcat {r.clone()} {s_len})),
     };
 
     let empty = pool.add(Term::new_string(""));
-    let expanded = build_term!(pool, (and (= {t_len.clone()} {c.clone()}) (not (= {r.clone()} {empty.clone()})) (> (strlen {r.clone()}) 0)));
+    let expected = build_term!(
+        pool,
+        (and
+            (= {t_len} {c})
+            (not (= {r.clone()} {empty}))
+            (> (strlen {r}) 0)
+        )
+    );
 
-    let expanded = expand_string_constants(pool, &expanded);
-    let expected = expand_string_constants(pool, &conclusion[0]);
-
-    assert_eq(&expected, &expanded)
+    assert_expanded_eq(pool, &conclusion[0], &expected)
 }
 
 pub fn concat_lprop_prefix(args: RuleArgs) -> RuleResult {
@@ -527,11 +474,11 @@ fn concat_cprop(
     w_1.as_string_err()?;
     w_2.as_string_err()?;
 
-    let mut w_2_flat = string_concat_flatten(pool, w_2.clone());
+    let mut w_2_flat = string_concat_flatten(pool, w_2);
     if w_2_flat.is_empty() {
         return Err(CheckerError::ExpectedToNotBeEmpty(w_2.clone()));
     }
-    let mut w_1_flat = string_concat_flatten(pool, w_1.clone());
+    let mut w_1_flat = string_concat_flatten(pool, w_1);
 
     if direction == Direction::Suffix {
         w_2_flat.reverse();
@@ -541,25 +488,22 @@ fn concat_cprop(
     let v = 1 + overlap(&w_2_flat[1..], &w_1_flat);
     let v = pool.add(Term::new_int(v));
 
-    let expanded = match direction {
+    let expected = match direction {
         Direction::Prefix => {
-            let oc = build_skolem_prefix(pool, w_2.clone(), v);
+            let oc = build_skolem_prefix(pool, w_2, &v);
             let oc_len = build_term!(pool, (strlen {oc.clone()}));
-            let r = build_skolem_suffix_rem(pool, t_len.clone(), oc_len);
+            let r = build_skolem_suffix_rem(pool, t_len, &oc_len);
             build_term!(pool, (= {t_len.clone()} (strconcat {oc} {r})))
         }
         Direction::Suffix => {
-            let oc = build_skolem_suffix(pool, w_2.clone(), v);
+            let oc = build_skolem_suffix(pool, w_2, &v);
             let rhs = build_term!(pool, (- (strlen {t_len.clone()}) (strlen {oc.clone()})));
-            let r = build_skolem_prefix(pool, t_len.clone(), rhs);
+            let r = build_skolem_prefix(pool, t_len, &rhs);
             build_term!(pool, (= {t_len.clone()} (strconcat {r} {oc})))
         }
     };
 
-    let expanded = expand_string_constants(pool, &expanded);
-    let expected = expand_string_constants(pool, &conclusion[0]);
-
-    assert_eq(&expected, &expanded)
+    assert_expanded_eq(pool, &conclusion[0], &expected)
 }
 
 pub fn concat_cprop_prefix(args: RuleArgs) -> RuleResult {
@@ -599,8 +543,8 @@ pub fn string_decompose(
 
     if rev {
         let split = build_term!(pool, (- (strlen {t.clone()}) {n.clone()}));
-        let w_1 = build_skolem_prefix(pool, t.clone(), split.clone());
-        let w_2_eunoia = build_skolem_suffix(pool, t.clone(), n.clone());
+        let w_1 = build_skolem_prefix(pool, t, &split);
+        let w_2_eunoia = build_skolem_suffix(pool, t, n);
         let expanded_eunoia = build_term!(
             pool,
             (and
@@ -611,7 +555,7 @@ pub fn string_decompose(
         if assert_polyeq(&conclusion[0], &expanded_eunoia, polyeq_time).is_ok() {
             return Ok(());
         }
-        let w_2 = build_skolem_suffix_rem(pool, t.clone(), split);
+        let w_2 = build_skolem_suffix_rem(pool, t, &split);
         let expanded = build_term!(
             pool,
             (and
@@ -621,8 +565,8 @@ pub fn string_decompose(
         );
         assert_polyeq(&conclusion[0], &expanded, polyeq_time)
     } else {
-        let w_1 = build_skolem_prefix(pool, t.clone(), n.clone());
-        let w_2 = build_skolem_suffix_rem(pool, t.clone(), n.clone());
+        let w_1 = build_skolem_prefix(pool, t, n);
+        let w_2 = build_skolem_suffix_rem(pool, t, n);
         let expanded = build_term!(
             pool,
             (and
@@ -717,7 +661,7 @@ pub fn re_kleene_star_unfold_pos(
                     vec![r_1.clone(), r.clone(), r_1.clone()],
                 ));
                 let (k, m) = re_unfold_pos_concat(pool, t.clone(), new_t)?;
-                let concat_args = concat_extract(k.clone());
+                let concat_args = concat_extract(&k);
                 match &concat_args[..] {
                     [k_0, k_1, k_2] => {
                         let eq = build_term!(pool, (= {t.clone()} (strconcat {k_0.clone()} {k_1.clone()} {k_2.clone()})));
@@ -783,7 +727,7 @@ pub fn re_concat_unfold_pos(RuleArgs { premises, conclusion, pool, .. }: RuleArg
     let expanded = match r.as_ref() {
         Term::Op(Operator::ReConcat, _) => {
             let (tk, m) = re_unfold_pos_concat(pool, t.clone(), r.clone())?;
-            let concat_args = concat_extract(tk.clone());
+            let concat_args = concat_extract(&tk);
             let new_concat = pool.add(Term::Op(Operator::StrConcat, concat_args));
             let teq = build_term!(pool, (= {t.clone()} {new_concat.clone()}));
             if m.is_bool_true() {
@@ -825,8 +769,8 @@ pub fn re_unfold_neg(RuleArgs { premises, conclusion, pool, .. }: RuleArgs) -> R
 
     let int_sort = pool.add_sort(Sort::Int);
     let l = pool.add(Term::new_var(l_name, int_sort.clone()));
-    let pref = build_skolem_prefix(pool, t.clone(), l.clone());
-    let suff = build_skolem_suffix_rem(pool, t.clone(), l.clone());
+    let pref = build_skolem_prefix(pool, t, &l);
+    let suff = build_skolem_suffix_rem(pool, t, &l);
 
     let expanded = match r.as_ref() {
         Term::Op(Operator::ReKleeneClosure, args) => {
@@ -935,19 +879,19 @@ fn re_unfold_neg_concat_fixed(
             let [r_1, r_2 @ ..] = args.as_slice() else {
                 return Err(CheckerError::TermOfWrongForm("(re.++ ...)", r.clone()));
             };
-            let n = pool.add(Term::new_int(str_fixed_len_re(r_1.clone())?));
-            let pref = build_skolem_prefix(pool, s.clone(), n.clone());
-            let suff = build_skolem_suffix_rem(pool, s.clone(), n);
+            let n = pool.add(Term::new_int(str_fixed_len_re(r_1)?));
+            let pref = build_skolem_prefix(pool, s, &n);
+            let suff = build_skolem_suffix_rem(pool, s, &n);
             (r_1, r_2.to_vec(), pref, suff)
         }
         Direction::Suffix => {
             let [r_2 @ .., r_1] = args.as_slice() else {
                 return Err(CheckerError::TermOfWrongForm("(re.++ ...)", r.clone()));
             };
-            let n = pool.add(Term::new_int(str_fixed_len_re(r_1.clone())?));
-            let suff = build_skolem_suffix(pool, s.clone(), n.clone());
+            let n = pool.add(Term::new_int(str_fixed_len_re(r_1)?));
+            let suff = build_skolem_suffix(pool, s, &n);
             let size = build_term!(pool, (- (strlen {s.clone()}) {n}));
-            let pref = build_skolem_prefix(pool, s.clone(), size);
+            let pref = build_skolem_prefix(pool, s, &size);
             (r_1, r_2.to_vec(), suff, pref)
         }
     };
