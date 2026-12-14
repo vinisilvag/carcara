@@ -1216,6 +1216,89 @@ fn re_inter() {
 }
 
 #[test]
+fn re_concat() {
+    test_cases! {
+        definitions = "
+            (declare-fun x () String)
+            (declare-fun y () String)
+            (declare-fun z () String)
+            (declare-fun a () RegLan)
+            (declare-fun b () RegLan)
+            (declare-fun c () RegLan)
+            (declare-fun d () RegLan)
+        ",
+        "Simple working examples" {
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ x y) (re.++ a b))) :rule re_concat :premises (h1 h2))"#: true,
+            r#"(assume h1 (str.in_re "abc" (str.to_re "abc")))
+               (assume h2 (str.in_re "d" re.allchar))
+               (step t1 (cl (str.in_re (str.++ "abc" "d") (re.++ (str.to_re "abc") re.allchar))) :rule re_concat :premises (h1 h2))"#: true,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (assume h3 (str.in_re z c))
+               (step t1 (cl (str.in_re (str.++ x y z) (re.++ a b c))) :rule re_concat :premises (h1 h2 h3))"#: true,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re "mid" b))
+               (assume h3 (str.in_re y c))
+               (assume h4 (str.in_re z d))
+               (step t1 (cl (str.in_re (str.++ x "mid" y z) (re.++ a b c d))) :rule re_concat :premises (h1 h2 h3 h4))"#: true,
+        }
+        "Premise terms are not str.in_re applications" {
+            r#"(assume h1 (and (str.in_re x a) true))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ x y) (re.++ a b))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (not (str.in_re y b)))
+               (step t1 (cl (str.in_re (str.++ x y) (re.++ a b))) :rule re_concat :premises (h1 h2))"#: false,
+        }
+        "Conclusion term is not of the form (str.in_re (str.++ ...) (re.++ ...))" {
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (not (str.in_re (str.++ x y) (re.++ a b)))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ x y) (re.inter a b))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re x (re.++ a b))) :rule re_concat :premises (h1 h2))"#: false,
+        }
+        "Strings or regular expressions do not match premises" {
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ y x) (re.++ a b))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ x y) (re.++ b a))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ x z) (re.++ a b))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ x y) (re.++ a c))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (assume h3 (str.in_re z c))
+               (step t1 (cl (str.in_re (str.++ x z y) (re.++ a b c))) :rule re_concat :premises (h1 h2 h3))"#: false,
+        }
+        "Wrong number of premises or arguments" {
+            r#"(assume h1 (str.in_re x a))
+               (step t1 (cl (str.in_re (str.++ x y) (re.++ a b))) :rule re_concat :premises (h1))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ x y z) (re.++ a b))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (step t1 (cl (str.in_re (str.++ x y) (re.++ a b c))) :rule re_concat :premises (h1 h2))"#: false,
+            r#"(assume h1 (str.in_re x a))
+               (assume h2 (str.in_re y b))
+               (assume h3 (str.in_re z c))
+               (step t1 (cl (str.in_re (str.++ x y) (re.++ a b))) :rule re_concat :premises (h1 h2 h3))"#: false,
+        }
+    }
+}
+
+#[test]
 fn re_unfold_neg() {
     test_cases! {
         definitions = "
@@ -1603,6 +1686,75 @@ fn re_concat_unfold_pos() {
             r#"(define-fun choice_term () String (choice ((x String)) (exists ((k_0 String) (R_0 RegLan) (R_1 RegLan)) (and (= y (str.++ k_0 x)) (str.in_re k_0 R_0) (str.in_re x R_1)))))
                (assume h1 (str.in_re y (re.++ (str.to_re "a") b (str.to_re "c"))))
                (step t1 (cl (and (= y (str.++ "a" choice_term "c")) (or (str.in_re choice_term b) true))) :rule re_concat_unfold_pos :premises (h1))"#: false,
+        }
+    }
+}
+
+#[test]
+fn string_eager_reduction() {
+    test_cases! {
+        definitions = "
+            (declare-fun x () String)
+            (declare-fun y () String)
+            (declare-fun n () Int)
+            (declare-fun r () RegLan)
+        ",
+        "str.from_code" {
+            r#"(step t1 (cl (ite (and (<= 0 n) (< n 196608)) (= n (str.to_code (str.from_code n))) (= (str.from_code n) ""))) :rule string_eager_reduction :args ((str.from_code n)))"#: true,
+            r#"(step t1 (cl (ite (and (<= 0 65) (< 65 196608)) (= 65 (str.to_code (str.from_code 65))) (= (str.from_code 65) ""))) :rule string_eager_reduction :args ((str.from_code 65)))"#: true,
+            r#"(step t1 (cl (ite (and (<= 0 n) (< n 196607)) (= n (str.to_code (str.from_code n))) (= (str.from_code n) ""))) :rule string_eager_reduction :args ((str.from_code n)))"#: false,
+            r#"(step t1 (cl (ite (and (< 0 n) (< n 196608)) (= n (str.to_code (str.from_code n))) (= (str.from_code n) ""))) :rule string_eager_reduction :args ((str.from_code n)))"#: false,
+            r#"(step t1 (cl (ite (and (<= 0 n) (< n 196608)) (= n (str.to_code (str.from_code n))) (= (str.from_code n) "a"))) :rule string_eager_reduction :args ((str.from_code n)))"#: false,
+        }
+        "str.to_code" {
+            r#"(step t1 (cl (ite (= (str.len x) 1) (and (>= (str.to_code x) 0) (< (str.to_code x) 196608)) (= (str.to_code x) (- 1)))) :rule string_eager_reduction :args ((str.to_code x)))"#: true,
+            r#"(step t1 (cl (ite (= (str.len x) 1) (and (>= (str.to_code x) 0) (< (str.to_code x) 196608)) (= (str.to_code x) -1))) :rule string_eager_reduction :args ((str.to_code x)))"#: true,
+            r#"(step t1 (cl (ite (= (str.len x) 0) (and (>= (str.to_code x) 0) (< (str.to_code x) 196608)) (= (str.to_code x) -1))) :rule string_eager_reduction :args ((str.to_code x)))"#: false,
+            r#"(step t1 (cl (ite (= (str.len x) 1) (and (>= (str.to_code x) 0) (< (str.to_code x) 196609)) (= (str.to_code x) -1))) :rule string_eager_reduction :args ((str.to_code x)))"#: false,
+            r#"(step t1 (cl (ite (= (str.len x) 1) (and (>= (str.to_code x) 0) (< (str.to_code x) 196608)) (= (str.to_code x) 0))) :rule string_eager_reduction :args ((str.to_code x)))"#: false,
+        }
+        "str.to_int" {
+            r#"(step t1 (cl (>= (str.to_int x) (- 1))) :rule string_eager_reduction :args ((str.to_int x)))"#: true,
+            r#"(step t1 (cl (>= (str.to_int x) -1)) :rule string_eager_reduction :args ((str.to_int x)))"#: true,
+            r#"(step t1 (cl (> (str.to_int x) -1)) :rule string_eager_reduction :args ((str.to_int x)))"#: false,
+            r#"(step t1 (cl (>= (str.to_int x) 0)) :rule string_eager_reduction :args ((str.to_int x)))"#: false,
+            r#"(step t1 (cl (>= (str.to_int y) -1)) :rule string_eager_reduction :args ((str.to_int x)))"#: false,
+        }
+        "str.contains" {
+            r#"(step t1 (cl (ite (str.contains x y) (= x (str.++ (str.substr x 0 (str.indexof x y 0)) y (str.substr x (+ (str.len (str.substr x 0 (str.indexof x y 0))) (str.len y)) (- (str.len x) (+ (str.len (str.substr x 0 (str.indexof x y 0))) (str.len y)))))) (not (= x y)))) :rule string_eager_reduction :args ((str.contains x y)))"#: true,
+            r#"(step t1 (cl (ite (str.contains x y) (= x (str.++ (str.substr x 0 (str.indexof x y 0)) y (str.substr x (+ (str.len (str.substr x 0 (str.indexof x y 0))) (str.len y)) (- (str.len x) (+ (str.len (str.substr x 0 (str.indexof x y 0))) (str.len y)))))) (= x y))) :rule string_eager_reduction :args ((str.contains x y)))"#: false,
+            r#"(step t1 (cl (ite (str.contains x y) (= x (str.++ (str.substr x 0 (str.indexof x y 0)) (str.substr x (+ (str.len (str.substr x 0 (str.indexof x y 0))) (str.len y)) (- (str.len x) (+ (str.len (str.substr x 0 (str.indexof x y 0))) (str.len y)))))) (not (= x y)))) :rule string_eager_reduction :args ((str.contains x y)))"#: false,
+        }
+        "str.indexof" {
+            r#"(step t1 (cl (and (or (= (str.indexof x y n) (- 1)) (>= (str.indexof x y n) n)) (<= (str.indexof x y n) (str.len x)))) :rule string_eager_reduction :args ((str.indexof x y n)))"#: true,
+            r#"(step t1 (cl (and (or (= (str.indexof x y 0) -1) (>= (str.indexof x y 0) 0)) (<= (str.indexof x y 0) (str.len x)))) :rule string_eager_reduction :args ((str.indexof x y 0)))"#: true,
+            r#"(step t1 (cl (and (or (= (str.indexof x y n) -1) (>= (str.indexof x y n) n)) (<= (str.indexof x y n) (str.len y)))) :rule string_eager_reduction :args ((str.indexof x y n)))"#: false,
+            r#"(step t1 (cl (and (or (= (str.indexof x y n) -1) (> (str.indexof x y n) n)) (<= (str.indexof x y n) (str.len x)))) :rule string_eager_reduction :args ((str.indexof x y n)))"#: false,
+        }
+        "str.indexof_re" {
+            r#"(step t1 (cl (and (or (= (str.indexof_re x r n) (- 1)) (>= (str.indexof_re x r n) n)) (<= (str.indexof_re x r n) (str.len x)))) :rule string_eager_reduction :args ((str.indexof_re x r n)))"#: true,
+            r#"(step t1 (cl (and (or (= (str.indexof_re x r 0) -1) (>= (str.indexof_re x r 0) 0)) (<= (str.indexof_re x r 0) (str.len x)))) :rule string_eager_reduction :args ((str.indexof_re x r 0)))"#: true,
+            r#"(step t1 (cl (and (or (= (str.indexof_re x r n) 0) (>= (str.indexof_re x r n) n)) (<= (str.indexof_re x r n) (str.len x)))) :rule string_eager_reduction :args ((str.indexof_re x r n)))"#: false,
+            r#"(step t1 (cl (and (or (= (str.indexof_re x r n) -1) (>= (str.indexof_re x r n) n)) (< (str.indexof_re x r n) (str.len x)))) :rule string_eager_reduction :args ((str.indexof_re x r n)))"#: false,
+        }
+        "str.in_re" {
+            r#"(step t1 (cl (=> (str.in_re x (str.to_re "abc")) (= (str.len x) 3))) :rule string_eager_reduction :args ((str.in_re x (str.to_re "abc"))))"#: true,
+            r#"(step t1 (cl (=> (str.in_re x (re.++ (str.to_re "ab") re.allchar (re.range "a" "z"))) (= (str.len x) 4))) :rule string_eager_reduction :args ((str.in_re x (re.++ (str.to_re "ab") re.allchar (re.range "a" "z")))))"#: true,
+            r#"(step t1 (cl (=> (str.in_re x (re.union (str.to_re "ab") (re.++ re.allchar re.allchar))) (= (str.len x) 2))) :rule string_eager_reduction :args ((str.in_re x (re.union (str.to_re "ab") (re.++ re.allchar re.allchar)))))"#: true,
+            r#"(step t1 (cl (=> (str.in_re x (str.to_re "éa")) (= (str.len x) 2))) :rule string_eager_reduction :args ((str.in_re x (str.to_re "éa"))))"#: true,
+            r#"(step t1 (cl (=> (str.in_re x (str.to_re "abc")) (= (str.len x) 2))) :rule string_eager_reduction :args ((str.in_re x (str.to_re "abc"))))"#: false,
+            r#"(step t1 (cl (=> (str.in_re x (re.* (str.to_re "a"))) (= (str.len x) 1))) :rule string_eager_reduction :args ((str.in_re x (re.* (str.to_re "a")))))"#: false,
+            r#"(step t1 (cl (=> (str.in_re x re.all) (= (str.len x) 1))) :rule string_eager_reduction :args ((str.in_re x re.all)))"#: false,
+            r#"(step t1 (cl (=> (str.in_re x (re.union (str.to_re "a") (str.to_re "ab"))) (= (str.len x) 1))) :rule string_eager_reduction :args ((str.in_re x (re.union (str.to_re "a") (str.to_re "ab")))))"#: false,
+        }
+        "Unsupported terms and invalid rule usage" {
+            r#"(step t1 (cl (>= (str.len x) 0)) :rule string_eager_reduction :args ((str.len x)))"#: false,
+            r#"(step t1 (cl (= (str.++ x y) (str.++ x y))) :rule string_eager_reduction :args ((str.++ x y)))"#: false,
+            r#"(step t1 (cl (= x x)) :rule string_eager_reduction :args (x))"#: false,
+            r#"(assume h1 (= x y))
+               (step t1 (cl (>= (str.to_int x) -1)) :rule string_eager_reduction :premises (h1) :args ((str.to_int x)))"#: false,
+            r#"(step t1 (cl (>= (str.to_int x) -1)) :rule string_eager_reduction)"#: false,
+            r#"(step t1 (cl (>= (str.to_int x) -1)) :rule string_eager_reduction :args ((str.to_int x) (str.to_int y)))"#: false,
         }
     }
 }
