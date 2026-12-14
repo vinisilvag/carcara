@@ -1080,3 +1080,19 @@ pub fn string_eager_reduction(
 //
 //     assert_polyeq(&conclusion[0], &expected, polyeq_time)
 // }
+
+// ProofRewriteRules still missing
+// arith-string-pred-safe-approx
+// str-in-re-eval
+// arith-string-pred-entail
+// re-loop-elim
+// re-inter-inclusion
+// str-ctn-multiset-subset
+// str-in-re-concat-star-char
+// str-overlap-endpoints-ctn
+// str-in-re-consume
+// str-overlap-endpoints-replace
+// str-replace-re-all-eval
+// str-replace-re-eval
+// str-overlap-split-ctn
+// re-union-inclusion
