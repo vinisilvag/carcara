@@ -944,12 +944,13 @@ pub fn string_eager_reduction(
         ..
     }: RuleArgs,
 ) -> RuleResult {
+    const ALPHABET_CARDINALITY_OVERFLOW: i32 = 0x30000;
+
     assert_num_premises(premises, 0)?;
     assert_num_args(args, 1)?;
     assert_clause_len(conclusion, 1)?;
 
     let t = &args[0];
-    const ALPHABET_CARDINALITY_OVERFLOW: i32 = 0x30000;
     let alphabet_overflow = pool.add(Term::new_int(ALPHABET_CARDINALITY_OVERFLOW));
 
     let expected = match t.as_ref() {
@@ -1081,7 +1082,17 @@ pub fn string_eager_reduction(
 //     assert_polyeq(&conclusion[0], &expected, polyeq_time)
 // }
 
-// ProofRewriteRules still missing
+// After running cvc5 on the strings SMT-LIB benchmarks, I found that several additional ProofRules
+// and ProofRewriteRules, besides those already listed here, were not yet implemented. I list them
+// below. Ideally, once all of them are covered and cvc5 is fully instrumented to generate Alethe
+// proofs within the CPC calculus, all string proofs should be fully checkable.
+
+// ProofRules missing
+// STRING_CODE_INJ
+// STRING_SEQ_UNIT_INJ
+// STRING_EXT
+
+// ProofRewriteRules missing
 // arith-string-pred-safe-approx
 // str-in-re-eval
 // arith-string-pred-entail
@@ -1096,3 +1107,11 @@ pub fn string_eager_reduction(
 // str-replace-re-eval
 // str-overlap-split-ctn
 // re-union-inclusion
+
+// ProofRewriteRules missing that do not appear on SMT-LIB benchmarks
+// str-in-re-sigma
+// str-in-re-sigma-star
+// str-indexof-re-eval
+// str-overlap-endpoints-indexof
+// re-eq-elim
+// seq-eval-op
