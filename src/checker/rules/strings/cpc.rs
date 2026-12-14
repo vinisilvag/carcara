@@ -8,7 +8,7 @@ use crate::{
         pool::Pool,
     },
     checker::{
-        error::{CheckerError, err},
+        error::{CheckerError, StringError, err},
         rules::{
             assert_polyeq,
             strings::helpers::{
@@ -642,6 +642,26 @@ pub fn re_inter(RuleArgs { premises, conclusion, .. }: RuleArgs) -> RuleResult {
     Ok(())
 }
 
+pub fn re_concat(RuleArgs { premises, conclusion, .. }: RuleArgs) -> RuleResult {
+    assert_num_premises(premises, 2..)?;
+    assert_clause_len(conclusion, 1)?;
+
+    let (ts_conc, rs_conc) =
+        match_term_err!((strinre (strconcat ...) (reconcat ...)) = &conclusion[0])?;
+
+    assert_operation_len(Operator::StrConcat, ts_conc, premises.len())?;
+    assert_operation_len(Operator::ReConcat, rs_conc, premises.len())?;
+
+    for ((premise, t), r) in premises.iter().zip(ts_conc).zip(rs_conc) {
+        let premise = get_premise_term(premise)?;
+        let (t_premise, r_premise) = match_term_err!((strinre t_premise r_premise) = premise)?;
+        assert_eq(t, t_premise)?;
+        assert_eq(r, r_premise)?;
+    }
+
+    Ok(())
+}
+
 pub fn re_kleene_star_unfold_pos(
     RuleArgs { premises, conclusion, pool, .. }: RuleArgs,
 ) -> RuleResult {
@@ -913,3 +933,150 @@ pub fn re_unfold_neg_concat_fixed_prefix(args: RuleArgs) -> RuleResult {
 pub fn re_unfold_neg_concat_fixed_suffix(args: RuleArgs) -> RuleResult {
     re_unfold_neg_concat_fixed(args, Direction::Suffix)
 }
+
+pub fn string_eager_reduction(
+    RuleArgs {
+        premises,
+        conclusion,
+        args,
+        pool,
+        polyeq_time,
+        ..
+    }: RuleArgs,
+) -> RuleResult {
+    assert_num_premises(premises, 0)?;
+    assert_num_args(args, 1)?;
+    assert_clause_len(conclusion, 1)?;
+
+    let t = &args[0];
+    const ALPHABET_CARDINALITY_OVERFLOW: i32 = 0x30000;
+    let alphabet_overflow = pool.add(Term::new_int(ALPHABET_CARDINALITY_OVERFLOW));
+
+    let expected = match t.as_ref() {
+        Term::Op(Operator::StrFromCode, opargs) => {
+            let n = &opargs[0];
+            let k = t;
+            let empty = pool.add(Term::new_string(""));
+            build_term!(pool,
+                (ite
+                    (and (<= 0 {n.clone()}) (< {n.clone()} {alphabet_overflow.clone()}))
+                    (= {n.clone()} (strtocode {k.clone()}))
+                    (= {k.clone()} {empty.clone()})
+                )
+            )
+        }
+        Term::Op(Operator::StrToCode, opargs) => {
+            let s = &opargs[0];
+            build_term!(pool,
+                (ite
+                    (= (strlen {s.clone()}) 1)
+                    (and (>= {t.clone()} 0) (< {t.clone()} {alphabet_overflow.clone()}))
+                    (= {t.clone()} (- 1))
+                )
+            )
+        }
+        Term::Op(Operator::StrToInt, _) => {
+            build_term!(pool, (>= {t.clone()} (- 1)))
+        }
+        Term::Op(Operator::Contains, opargs) => {
+            let x = &opargs[0];
+            let y = &opargs[1];
+
+            let zero = pool.add(Term::new_int(0));
+            let k1_idx = pool.add(Term::Op(
+                Operator::IndexOf,
+                vec![x.clone(), y.clone(), zero],
+            ));
+            let k1 = build_skolem_prefix(pool, x, &k1_idx);
+
+            let k2_idx = build_term!(pool, (+ (strlen {k1.clone()}) (strlen {y.clone()})));
+            let k2 = build_skolem_suffix_rem(pool, x, &k2_idx);
+
+            build_term!(pool,
+                (ite
+                    {t.clone()}
+                    (= {x.clone()} (strconcat {k1.clone()} {y.clone()} {k2.clone()}))
+                    (not (= {x.clone()} {y.clone()}))
+                )
+            )
+        }
+        Term::Op(Operator::IndexOf, opargs) => {
+            let x = &opargs[0];
+            let n = &opargs[2];
+            build_term!(pool,
+                (and
+                    (or (= {t.clone()} (- 1)) (>= {t.clone()} {n.clone()}))
+                    (<= {t.clone()} (strlen {x.clone()}))
+                )
+            )
+        }
+        Term::Op(Operator::StrIndexofRe, opargs) => {
+            let s = &opargs[0];
+            let n = &opargs[2];
+            build_term!(pool,
+                (and
+                    (or (= {t.clone()} (- 1)) (>= {t.clone()} {n.clone()}))
+                    (<= {t.clone()} (strlen {s.clone()}))
+                )
+            )
+        }
+        Term::Op(Operator::StrInRe, opargs) => {
+            let s = &opargs[0];
+            let r = &opargs[1];
+            let fixed_len = pool.add(Term::new_int(str_fixed_len_re(r)?));
+            build_term!(pool,
+                (=>
+                    {t.clone()}
+                    (= (strlen {s.clone()}) {fixed_len.clone()})
+                )
+            )
+        }
+        _ => return Err(StringError::CannotReduceTerm(t.clone()).into()),
+    };
+
+    assert_polyeq(&conclusion[0], &expected, polyeq_time)
+}
+
+// pub fn string_reduction(
+//     RuleArgs {
+//         premises,
+//         conclusion,
+//         args,
+//         pool,
+//         polyeq_time,
+//         ..
+//     }: RuleArgs,
+// ) -> RuleResult {
+//     assert_num_premises(premises, 0)?;
+//     assert_num_args(args, 1)?;
+//     assert_clause_len(conclusion, 1)?;
+//
+//     let t = &args[0];
+//
+//     let reduction = match t.as_ref() {
+//         Term::Op(Operator::Substring, opargs) => {}
+//         Term::Op(Operator::IndexOf, opargs) => {}
+//         Term::Op(Operator::Replace, opargs) => {}
+//         Term::Op(Operator::StrUpdate, opargs) => {}
+//
+//         Term::Op(Operator::Contains, opargs) => {}
+//         Term::Op(Operator::StrLessEq, opargs) => {}
+//         Term::Op(Operator::StrToLower, opargs) => {}
+//         Term::Op(Operator::StrToUpper, opargs) => {}
+//         Term::Op(Operator::StrRev, opargs) => {}
+//         Term::Op(Operator::StrIndexofRe, opargs) => {}
+//
+//         Term::Op(Operator::StrFromInt, opargs) => {}
+//         Term::Op(Operator::StrToInt, opargs) => {}
+//         Term::Op(Operator::ReplaceAll, opargs) => {}
+//         Term::Op(Operator::ReplaceRe, opargs) => {}
+//         Term::Op(Operator::ReplaceReAll, opargs) => {}
+//
+//         // seq.nth is missing
+//         _ => return Err(StringError::CannotReduceTerm(t.clone()).into()),
+//     };
+//
+//     let expected = build_term!(pool, (and {reduction.clone()} (= {t.clone()} {t.clone()})));
+//
+//     assert_polyeq(&conclusion[0], &expected, polyeq_time)
+// }

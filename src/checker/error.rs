@@ -453,6 +453,9 @@ pub enum StringError {
         expected: String,
         got: String,
     },
+
+    #[error("cannot reduce term '{0}'")]
+    CannotReduceTerm(Rc<Term>),
 }
 
 impl From<StringError> for CheckerError {

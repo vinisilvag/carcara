@@ -367,8 +367,11 @@ pub fn op_to_variant(op: &str) -> TokenStream2 {
         "strconcat" => quote! { crate::ast::Operator::StrConcat },
         "strsubstr" => quote! { crate::ast::Operator::Substring },
         "strlen" => quote! { crate::ast::Operator::StrLen },
+        "strtocode" => quote! { crate::ast::Operator::StrToCode },
+        "strcontains" => quote! { crate::ast::Operator::Contains },
         "strinre" => quote! { crate::ast::Operator::StrInRe },
         "reinter" => quote! { crate::ast::Operator::ReIntersection },
+        "reconcat" => quote! { crate::ast::Operator::ReConcat },
 
         // Arrays
         "select" => quote! { crate::ast::Operator::Select },
