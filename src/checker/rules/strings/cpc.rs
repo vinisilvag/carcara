@@ -1038,6 +1038,36 @@ pub fn string_eager_reduction(
     assert_polyeq(&conclusion[0], &expected, polyeq_time)
 }
 
+pub fn string_code_inj(
+    RuleArgs {
+        premises,
+        conclusion,
+        args,
+        pool,
+        polyeq_time,
+        ..
+    }: RuleArgs,
+) -> RuleResult {
+    assert_num_premises(premises, 0)?;
+    assert_num_args(args, 2)?;
+    assert_clause_len(conclusion, 1)?;
+
+    let t = &args[0];
+    let s = &args[1];
+
+    let expected = build_term!(
+        pool,
+        (or
+            (= (strtocode {t.clone()}) (- 1))
+            (not (= (strtocode {t.clone()}) (strtocode {s.clone()})))
+            (= {t.clone()} {s.clone()})
+        )
+    );
+    assert_polyeq(&conclusion[0], &expected, polyeq_time)
+}
+
+// Not supported
+// Why: Skolems and sequence operator
 // pub fn string_reduction(
 //     RuleArgs {
 //         premises,
@@ -1082,15 +1112,38 @@ pub fn string_eager_reduction(
 //     assert_polyeq(&conclusion[0], &expected, polyeq_time)
 // }
 
+// Not supported
+// Why: Sequences
+// pub fn string_seq_unit_inj(
+//     RuleArgs {
+//         premises,
+//         conclusion,
+//         args,
+//         pool,
+//         polyeq_time,
+//         ..
+//     }: RuleArgs,
+// ) -> RuleResult {
+//     Ok(())
+// }
+//
+// pub fn string_ext(
+//     RuleArgs {
+//         premises,
+//         conclusion,
+//         args,
+//         pool,
+//         polyeq_time,
+//         ..
+//     }: RuleArgs,
+// ) -> RuleResult {
+//     Ok(())
+// }
+
 // After running cvc5 on the strings SMT-LIB benchmarks, I found that several additional ProofRules
 // and ProofRewriteRules, besides those already listed here, were not yet implemented. I list them
 // below. Ideally, once all of them are covered and cvc5 is fully instrumented to generate Alethe
 // proofs within the CPC calculus, all string proofs should be fully checkable.
-
-// ProofRules missing
-// STRING_CODE_INJ
-// STRING_SEQ_UNIT_INJ
-// STRING_EXT
 
 // ProofRewriteRules missing
 // arith-string-pred-safe-approx

@@ -1758,3 +1758,42 @@ fn string_eager_reduction() {
         }
     }
 }
+
+#[test]
+fn string_code_inj() {
+    test_cases! {
+        definitions = "
+            (declare-fun x () String)
+            (declare-fun y () String)
+            (declare-fun z () String)
+        ",
+        "Simple working examples" {
+            r#"(step t1 (cl (or (= (str.to_code x) (- 1)) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (x y))"#: true,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (x y))"#: true,
+            r#"(step t1 (cl (or (= (str.to_code "a") -1) (not (= (str.to_code "a") (str.to_code "b"))) (= "a" "b"))) :rule string_code_inj :args ("a" "b"))"#: true,
+            r#"(step t1 (cl (or (= (str.to_code (str.++ x y)) -1) (not (= (str.to_code (str.++ x y)) (str.to_code (str.substr z 0 1)))) (= (str.++ x y) (str.substr z 0 1)))) :rule string_code_inj :args ((str.++ x y) (str.substr z 0 1)))"#: true,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code x))) (= x x))) :rule string_code_inj :args (x x))"#: true,
+        }
+        "Wrong conclusion form" {
+            r#"(step t1 (cl (and (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (x y))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) 0) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (x y))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) 1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (x y))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (= (str.to_code x) (str.to_code y)) (= x y))) :rule string_code_inj :args (x y))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (not (= x y)))) :rule string_code_inj :args (x y))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code y) -1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (x y))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))))) :rule string_code_inj :args (x y))"#: false,
+        }
+        "Mismatched arguments" {
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (y x))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code z))) (= x z))) :rule string_code_inj :args (x y))"#: false,
+        }
+        "Wrong number of premises, arguments, or clause length" {
+            r#"(assume h1 (= x y))
+               (step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :premises (h1) :args (x y))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj)"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (x))"#: false,
+            r#"(step t1 (cl (or (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (= x y))) :rule string_code_inj :args (x y z))"#: false,
+            r#"(step t1 (cl (= (str.to_code x) -1) (not (= (str.to_code x) (str.to_code y))) (= x y)) :rule string_code_inj :args (x y))"#: false,
+        }
+    }
+}

@@ -328,6 +328,8 @@ pub fn get_rule(rule_name: &str, elaborated: bool, prefer_rup: bool) -> Option<R
         "re_unfold_neg_concat_fixed_prefix" => strings::cpc::re_unfold_neg_concat_fixed_prefix,
         "re_unfold_neg_concat_fixed_suffix" => strings::cpc::re_unfold_neg_concat_fixed_suffix,
         "string_eager_reduction" => strings::cpc::string_eager_reduction,
+        // "string_reduction" => strings::cpc::string_reduction,
+        "string_code_inj" => strings::cpc::string_code_inj,
 
         // pseudo-boolean bitblasting
         "pbblast_bveq" => pb_blasting::pbblast_bveq,
